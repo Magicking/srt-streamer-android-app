@@ -19,6 +19,8 @@ sealed interface StreamError {
     data object ConnectionTimeout : StreamError { override val recoverable = true }
     data object ConnectionLost : StreamError { override val recoverable = true }
     data object ConnectionRejected : StreamError { override val recoverable = false }
+    /** The local port could not be bound (listener or rendezvous), usually because it is in use. */
+    data class PortUnavailable(val port: Int) : StreamError { override val recoverable = true }
     data object WrongPassphrase : StreamError { override val recoverable = false }
     data class InvalidSettings(val problems: List<SettingsProblem>) : StreamError { override val recoverable = false }
     data class UnsupportedResolution(val resolution: Resolution, val fps: Int) : StreamError { override val recoverable = false }
