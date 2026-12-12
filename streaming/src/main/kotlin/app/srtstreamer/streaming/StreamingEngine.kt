@@ -43,7 +43,8 @@ interface StreamingEngine : StreamController {
     suspend fun cameraCapabilities(): Map<LensFacing, LensCapabilities>
 
     /**
-     * Opens the camera for the viewfinder using the lens, resolution and frame rate in [settings].
+     * Opens the camera for the viewfinder using the resolution and frame rate in [settings]. The
+     * lens is whichever was last chosen with [switchCamera] (back at first).
      * Needs the CAMERA permission. Calling it again applies changed settings. No effect on a
      * running stream, whose settings are fixed at [start].
      */
