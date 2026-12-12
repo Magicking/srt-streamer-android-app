@@ -29,6 +29,14 @@ android {
     }
 }
 
+// The fake engine used by previews and unit tests lives in the debug source set, so only the
+// debug variant has unit tests.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+}
+
 dependencies {
     implementation(project(":streaming"))
     implementation(libs.kotlinx.coroutines.android)

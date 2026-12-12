@@ -25,3 +25,13 @@ class Utf8LimitsTest {
         assertTrue(SettingsProblem.STREAM_ID_TOO_LONG in tooLong)
     }
 }
+
+class AudioOnlyValidationTest {
+    @Test
+    fun `audio-only ignores video settings`() {
+        val bad = app.srtstreamer.core.model.VideoSettings(bitrateBps = 1, fps = 7, keyframeIntervalSec = 99)
+        val srt = SrtSettings(host = "h")
+        assertTrue(SettingsValidator.validate(AppSettings(video = bad, srt = srt, audioOnly = true)).isEmpty())
+        assertTrue(SettingsValidator.validate(AppSettings(video = bad, srt = srt)).size == 3)
+    }
+}

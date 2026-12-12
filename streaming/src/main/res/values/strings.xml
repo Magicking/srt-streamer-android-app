@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="streaming_notification_channel">Live stream</string>
+    <string name="streaming_notification_channel_description">Shown while a stream is running</string>
+    <string name="streaming_notification_title">SRT stream</string>
+    <string name="streaming_notification_connecting">Connecting…</string>
+    <string name="streaming_notification_live">Live</string>
+    <string name="streaming_notification_reconnecting">Connection lost. Reconnecting…</string>
+    <string name="streaming_notification_mic_interrupted">Microphone interrupted, sending silence</string>
+    <!-- Status text, then the microphone notice. -->
+    <string name="streaming_notification_with_mic_interrupted">%1$s · %2$s</string>
+    <string name="streaming_notification_stop">Stop</string>
+</resources>

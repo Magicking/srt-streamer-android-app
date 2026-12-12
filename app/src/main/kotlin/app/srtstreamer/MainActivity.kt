@@ -1,14 +1,32 @@
 package app.srtstreamer
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import app.srtstreamer.ui.AppRoot
+import app.srtstreamer.ui.theme.SrtStreamerTheme
 
-/** Placeholder entry point; replaced by the UI team in Wave 3. */
+/**
+ * The only activity. It declares `configChanges` for rotation and resizing, so turning the phone
+ * re-lays-out the Compose tree instead of recreating the activity: the preview surface and the
+ * open camera survive, and there is no black flash or camera reopen on rotation.
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The app is always dark, so the system bar icons are always light.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
-        setContent { Text("SRT Streamer") }
+        val container = (application as SrtStreamerApp).container
+        setContent {
+            SrtStreamerTheme {
+                AppRoot(container)
+            }
+        }
     }
 }

@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
  * keeps a foreground service running; the UI never starts or binds that service itself.
  *
  * All methods are safe to call from the main thread and return at once; outcomes arrive through
- * the flows. [state], [stats], [isMuted] and [events] come from [StreamController].
+ * the flows. [state], [stats], [isMuted] and [events] come from [StreamController]. `stop()` also
+ * clears an [app.srtstreamer.core.model.StreamState.Error] back to Idle.
  *
  * Two activities drive the camera:
  * - preview: [startPreview] opens the camera for the viewfinder while idle. [stopPreview] closes

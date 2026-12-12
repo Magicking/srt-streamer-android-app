@@ -20,8 +20,8 @@ object SettingsLimits {
 object SettingsValidator {
     /**
      * Every problem that would stop a stream from starting, in [SettingsProblem] declaration
-     * order; empty when the settings are usable. Video settings are checked even when
-     * [AppSettings.audioOnly] is set.
+     * order; empty when the settings are usable. Video settings are skipped when
+     * [AppSettings.audioOnly] is set, since nothing is encoded from them.
      */
     fun validate(settings: AppSettings): List<SettingsProblem> {
         val srt = settings.srt
@@ -40,10 +40,12 @@ object SettingsValidator {
         if (srt.latencyMs !in SettingsLimits.LATENCY_MS_RANGE) problems += SettingsProblem.LATENCY_OUT_OF_RANGE
         if (srt.maxBandwidthBps < 0) problems += SettingsProblem.MAX_BANDWIDTH_NEGATIVE
 
-        if (video.bitrateBps !in SettingsLimits.VIDEO_BITRATE_RANGE) problems += SettingsProblem.VIDEO_BITRATE_OUT_OF_RANGE
-        if (video.fps !in VideoSettings.FPS_OPTIONS) problems += SettingsProblem.FPS_UNSUPPORTED
-        if (video.keyframeIntervalSec !in SettingsLimits.KEYFRAME_INTERVAL_SEC_RANGE) {
-            problems += SettingsProblem.KEYFRAME_INTERVAL_OUT_OF_RANGE
+        if (!settings.audioOnly) {
+            if (video.bitrateBps !in SettingsLimits.VIDEO_BITRATE_RANGE) problems += SettingsProblem.VIDEO_BITRATE_OUT_OF_RANGE
+            if (video.fps !in VideoSettings.FPS_OPTIONS) problems += SettingsProblem.FPS_UNSUPPORTED
+            if (video.keyframeIntervalSec !in SettingsLimits.KEYFRAME_INTERVAL_SEC_RANGE) {
+                problems += SettingsProblem.KEYFRAME_INTERVAL_OUT_OF_RANGE
+            }
         }
 
         if (audio.bitrateBps !in SettingsLimits.AUDIO_BITRATE_RANGE) problems += SettingsProblem.AUDIO_BITRATE_OUT_OF_RANGE
