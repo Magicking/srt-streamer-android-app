@@ -43,5 +43,8 @@ internal fun createEngine(context: Context): StreamingEngine {
         ports = ports,
         scope = CoroutineScope(SupervisorJob() + control),
         sessionContext = Dispatchers.Default,
-    ).also { EngineHolder.engine = it }
+    ).also {
+        EngineHolder.engine = it
+        EngineLog.attach(it, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
 }

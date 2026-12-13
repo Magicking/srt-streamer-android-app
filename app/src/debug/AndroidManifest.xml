@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+            Debug builds only: lets adb change settings and drive the engine for automated QA.
+            Exported so `adb shell am broadcast` can reach it; it does not exist in release builds.
+        -->
+        <receiver
+            android:name=".debug.DebugControlReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            xmlns:tools="http://schemas.android.com/tools">
+            <intent-filter>
+                <action android:name="app.srtstreamer.debug.CONTROL" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

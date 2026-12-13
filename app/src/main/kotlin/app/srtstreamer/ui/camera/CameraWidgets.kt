@@ -304,7 +304,9 @@ fun OverlayIconButton(
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(ControlButtonSize),
+        // The hairline keeps the round shape visible where the button sits over the black
+        // letterbox band, where the dark translucent fill alone disappears.
+        modifier = modifier.size(ControlButtonSize).border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,
