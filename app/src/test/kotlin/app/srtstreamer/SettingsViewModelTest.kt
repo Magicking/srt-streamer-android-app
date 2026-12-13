@@ -7,6 +7,9 @@ import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SettingsProblem
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.settings.RenameResult
+import app.srtstreamer.core.settings.ServerProfile
+import app.srtstreamer.data.ProfileStore
 import app.srtstreamer.fake.FakeStreamingEngine
 import app.srtstreamer.media.camera.LensFacing
 import app.srtstreamer.ui.SettingsField
@@ -32,17 +35,17 @@ class SettingsViewModelTest {
     val mainRule = MainDispatcherRule()
 
     private val engine = FakeStreamingEngine()
-    private val store = FakeSettingsStore()
+    private val profiles = FakeProfileStore()
 
-    private fun TestScope.viewModel(): SettingsViewModel =
-        SettingsViewModel(engine, store, saveScope = backgroundScope, ioDispatcher = mainRule.dispatcher).also { vm ->
+    private fun TestScope.viewModel(profileId: String = "default"): SettingsViewModel =
+        SettingsViewModel(engine, profiles, profileId, saveScope = backgroundScope, ioDispatcher = mainRule.dispatcher).also { vm ->
             backgroundScope.launch { vm.state.collect { } }
         }
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest(mainRule.dispatcher) { body() }
 
     private val SettingsViewModel.ui: SettingsUiState get() = state.value!!
-    private val stored: AppSettings get() = store.settings.value
+    private val stored: AppSettings get() = profiles.settingsOf("default")
 
     @Test
     fun loadsStoredSettingsIntoTheDraft() = test {
@@ -54,7 +57,7 @@ class SettingsViewModelTest {
         assertEquals("0", vm.ui.draft.maxBandwidth)
         assertTrue(vm.ui.errors.isEmpty())
         assertFalse(vm.ui.streamActive)
-        assertEquals(0, store.updateCount)
+        assertTrue(profiles.updates.isEmpty())
     }
 
     @Test
@@ -234,5 +237,150 @@ class SettingsViewModelTest {
         assertEquals(setOf(AudioInput.BUILT_IN, AudioInput.BLUETOOTH), vm.ui.connectedInputs)
         assertFalse(vm.ui.effects.autoGainControl)
         assertTrue(vm.ui.effects.noiseSuppression)
+    }
+
+    // Profiles
+
+    private fun twoProfiles(): FakeProfileStore = FakeProfileStore.of(
+        ServerProfile("a", "Studio", validSettings),
+        ServerProfile("b", "Field", validSettings.copy(srt = validSettings.srt.copy(host = "field.example.com"))),
+        activeId = "a",
+    )
+
+    private fun TestScope.viewModelOf(store: FakeProfileStore, profileId: String): SettingsViewModel =
+        SettingsViewModel(engine, store, profileId, saveScope = backgroundScope, ioDispatcher = mainRule.dispatcher).also { vm ->
+            backgroundScope.launch { vm.state.collect { } }
+            backgroundScope.launch { vm.profileDeleted.collect { } }
+        }
+
+    @Test
+    fun editsTheGivenProfileOnly() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        assertEquals("Field", vm.ui.profileName)
+        assertEquals("Field", vm.ui.draft.name)
+        assertEquals("field.example.com", vm.ui.draft.host)
+        assertFalse(vm.ui.isActiveProfile)
+
+        vm.onTextChange(SettingsField.PORT, "7001")
+        assertEquals(7001, store.settingsOf("b").srt.port)
+        assertEquals(9000, store.settingsOf("a").srt.port)
+    }
+
+    @Test
+    fun nameIsRenamedThroughTheStore() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        vm.onTextChange(SettingsField.NAME, "Field kit")
+        assertEquals("Field kit", store.current.byId("b")!!.name)
+        assertEquals("Field kit", vm.ui.profileName)
+        assertNull(vm.ui.errors[SettingsField.NAME])
+        assertTrue(vm.ui.unsaved.isEmpty())
+    }
+
+    @Test
+    fun blankNameIsAnUnsavedError() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        vm.onTextChange(SettingsField.NAME, "   ")
+        assertEquals("Field", store.current.byId("b")!!.name)
+        assertEquals(FieldError.NameBlank, vm.ui.errors[SettingsField.NAME])
+        assertEquals(setOf(SettingsField.NAME), vm.ui.unsaved)
+
+        vm.discardUnsaved()
+        assertEquals("Field", vm.ui.draft.name)
+        assertTrue(vm.ui.unsaved.isEmpty())
+    }
+
+    @Test
+    fun takenNameIsAnErrorIgnoringCase() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        vm.onTextChange(SettingsField.NAME, "studio")
+        assertEquals("Field", store.current.byId("b")!!.name)
+        assertEquals(FieldError.NameTaken, vm.ui.errors[SettingsField.NAME])
+        assertEquals(setOf(SettingsField.NAME), vm.ui.unsaved)
+
+        vm.onTextChange(SettingsField.NAME, "Studio 2")
+        assertEquals("Studio 2", store.current.byId("b")!!.name)
+        assertNull(vm.ui.errors[SettingsField.NAME])
+    }
+
+    @Test
+    fun theStoreRefusingANameIsShownAsTheError() = test {
+        val store = twoProfiles()
+        // The name is free when typed, but the store refuses it (taken in the meantime).
+        val racing = object : ProfileStore by store {
+            override suspend fun rename(id: String, name: String) = RenameResult.TAKEN
+        }
+        val vm = SettingsViewModel(engine, racing, "b", saveScope = backgroundScope, ioDispatcher = mainRule.dispatcher)
+        backgroundScope.launch { vm.state.collect { } }
+        vm.onTextChange(SettingsField.NAME, "Free name")
+        assertEquals(FieldError.NameTaken, vm.ui.errors[SettingsField.NAME])
+        assertEquals("Field", store.current.byId("b")!!.name)
+    }
+
+    @Test
+    fun aNonActiveProfileIsFullyEditableDuringAStream() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        engine.start(validSettings)
+        engine.goLive()
+        assertTrue(vm.ui.streamActive)
+        assertFalse(vm.ui.liveRestricted)
+
+        vm.setResolution(Resolution.HD_720)
+        vm.onTextChange(SettingsField.PORT, "7001")
+        vm.setAudioInput(AudioInput.WIRED_OR_USB)
+        vm.setNoiseSuppression(true)
+        val b = store.settingsOf("b")
+        assertEquals(Resolution.HD_720, b.video.resolution)
+        assertEquals(7001, b.srt.port)
+        assertEquals(AudioInput.WIRED_OR_USB, b.audio.input)
+        assertTrue(b.audio.noiseSuppression)
+        assertTrue("the running stream belongs to another profile", engine.liveSettingsApplied.isEmpty())
+        assertEquals(validSettings, store.settingsOf("a"))
+    }
+
+    @Test
+    fun theActiveProfileIsStillRestrictedDuringAStream() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "a")
+        engine.start(validSettings)
+        engine.goLive()
+        assertTrue(vm.ui.liveRestricted)
+
+        vm.setResolution(Resolution.HD_720)
+        vm.onTextChange(SettingsField.PORT, "7001")
+        assertEquals(validSettings, store.settingsOf("a"))
+        assertEquals("9000", vm.ui.draft.port)
+
+        vm.setEchoCancellation(true)
+        assertTrue(store.settingsOf("a").audio.echoCancellation)
+        assertEquals(listOf(store.settingsOf("a")), engine.liveSettingsApplied)
+
+        // The name is not a stream setting and stays editable.
+        vm.onTextChange(SettingsField.NAME, "Main")
+        assertEquals("Main", store.current.byId("a")!!.name)
+    }
+
+    @Test
+    fun becomingActiveDuringTheScreenTurnsTheRestrictionOn() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        store.select("b")
+        engine.start(validSettings)
+        assertTrue(vm.ui.liveRestricted)
+        vm.setFps(60)
+        assertEquals(30, store.settingsOf("b").video.fps)
+    }
+
+    @Test
+    fun deletingTheProfileIsReported() = test {
+        val store = twoProfiles()
+        val vm = viewModelOf(store, "b")
+        assertFalse(vm.profileDeleted.value)
+        store.delete("b")
+        assertTrue(vm.profileDeleted.value)
     }
 }

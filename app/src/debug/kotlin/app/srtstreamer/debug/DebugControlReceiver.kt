@@ -24,11 +24,25 @@ import kotlinx.coroutines.launch
  *         --es cmd set --es host 10.0.2.2 --ei port 9000 --es passphrase secret12345 --ez audio_only false
  *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd start
  *
- * Commands: set, start, stop, mute, unmute, record, stoprecord, dump. `set` takes any of: host,
+ * Commands: set, start, stop, mute, unmute, record, stoprecord, dump, list, select, add. `set`
+ * changes the active profile and takes any of: host,
  * port (int), mode (caller|listener|rendezvous), stream_id, passphrase, keylen (16|24|32),
  * latency (int ms), maxbw (long bps), res (720|1080|2160), fps (int), vbitrate (int bps),
  * keyint (int s), rate (int Hz), channels (int), abitrate (int bps), audio_only, abr, record,
  * ns, aec, agc (booleans), orientation (auto|portrait|landscape).
+ *
+ * Server profiles:
+ *
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd list
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd select --es name "Studio A"
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd add --es name "Studio B"
+ *
+ * - `list` logs one line per profile in list order: id, name, host:port, mode, and `*` on the
+ *   active one.
+ * - `select` makes the profile with that name (case ignored) active. Like the screen, it is
+ *   refused while a stream is active.
+ * - `add` appends a profile with default settings (the name made unique if taken) and logs its id.
+ *   It does not become active; follow with `select`, then `set`.
  *
  * `start` needs the app in the foreground on Android 14+, as with the real button. Results are
  * logged under the SrtDebug and SrtEngine tags.
@@ -38,6 +52,7 @@ class DebugControlReceiver : BroadcastReceiver() {
         val container = (context.applicationContext as SrtStreamerApp).container
         val engine = container.engine
         val store = container.settingsStore
+        val profiles = container.profileStore
         val extras = intent.extras ?: Bundle()
         val cmd = extras.getString("cmd") ?: "dump"
         val pending = goAsync()
@@ -63,6 +78,30 @@ class DebugControlReceiver : BroadcastReceiver() {
                         "state=${engine.state.value} muted=${engine.isMuted.value} " +
                             "camera=${engine.camera.value} stats=${engine.stats.value}",
                     )
+                    "list" -> {
+                        val state = profiles.state.first()
+                        for (p in state.profiles) {
+                            val srt = p.settings.srt
+                            val marker = if (p.id == state.active.id) "*" else " "
+                            Log.i(TAG, "$marker id=${p.id} name=\"${p.name}\" ${srt.host}:${srt.port} mode=${srt.mode}")
+                        }
+                    }
+                    "select" -> {
+                        val name = extras.getString("name")
+                        val target = profiles.state.first().profiles.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }
+                        when {
+                            target == null -> Log.w(TAG, "select: no profile named \"$name\"")
+                            engine.state.value.isActive -> Log.w(TAG, "select: refused while streaming")
+                            else -> {
+                                profiles.select(target.id)
+                                Log.i(TAG, "selected id=${target.id} name=\"${target.name}\"")
+                            }
+                        }
+                    }
+                    "add" -> {
+                        val added = profiles.add(extras.getString("name") ?: "Server")
+                        Log.i(TAG, "added id=${added.id} name=\"${added.name}\"")
+                    }
                     else -> Log.w(TAG, "unknown cmd $cmd")
                 }
             } catch (e: Exception) {

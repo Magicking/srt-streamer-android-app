@@ -113,8 +113,9 @@ class MessagesTest {
             assertEquals(problem.name, want.first, problemMessage(problem).id)
             assertEquals(problem.name, want.second, problemField(problem))
         }
-        // One problem per field, so a field never needs to show two errors.
-        assertEquals(SettingsField.entries.toSet(), SettingsProblem.entries.map(::problemField).toSet())
+        // One problem per field, so a field never needs to show two errors. The name has none:
+        // it is checked against the other profiles.
+        assertEquals(SettingsField.entries.toSet() - SettingsField.NAME, SettingsProblem.entries.map(::problemField).toSet())
         assertEquals(SettingsField.entries.size, SettingsField.entries.map(::fieldLabel).toSet().size)
     }
 

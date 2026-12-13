@@ -31,7 +31,8 @@ interface ProfileStore {
     suspend fun add(name: String, settings: AppSettings = AppSettings()): ServerProfile
     suspend fun duplicate(id: String): ServerProfile?
     suspend fun delete(id: String): Boolean
-    suspend fun move(from: Int, to: Int)
+    /** Moves profile [id] to position [to]; by id, so a list change meanwhile cannot move the wrong one. */
+    suspend fun moveTo(id: String, to: Int)
     suspend fun select(id: String): Boolean
     suspend fun exportJson(ids: Set<String>? = null): String
 
@@ -59,7 +60,7 @@ class RepositoryProfileStore(private val repository: ProfilesRepository) : Profi
     override suspend fun add(name: String, settings: AppSettings) = repository.add(name, settings)
     override suspend fun duplicate(id: String) = repository.duplicate(id)
     override suspend fun delete(id: String) = repository.delete(id)
-    override suspend fun move(from: Int, to: Int) = repository.move(from, to)
+    override suspend fun moveTo(id: String, to: Int) = repository.moveTo(id, to)
     override suspend fun select(id: String) = repository.select(id)
     override suspend fun exportJson(ids: Set<String>?) = repository.exportJson(ids)
     override suspend fun importJson(text: String) = repository.importJson(text)

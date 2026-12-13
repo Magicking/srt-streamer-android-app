@@ -217,7 +217,7 @@ class SettingsDraftTest {
         for (field in TextDraft.TEXT_FIELDS) {
             assertEquals(field.name, "edited", draft.with(field, "edited").text(field))
         }
-        assertEquals(8, TextDraft.TEXT_FIELDS.size)
+        assertEquals(9, TextDraft.TEXT_FIELDS.size)
         assertNull(draft.text(SettingsField.FPS))
         assertEquals(draft, draft.with(SettingsField.FPS, "x"))
     }

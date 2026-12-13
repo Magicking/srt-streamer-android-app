@@ -127,6 +127,22 @@ class ProfilesRepository(
         return deleted
     }
 
+    /**
+     * Moves profile [id] to position [to] in the current list (clamped). Going by id, not by
+     * index, keeps a move right even if the list changed since the caller looked at it.
+     */
+    suspend fun moveTo(id: String, to: Int) {
+        edit { st ->
+            val from = st.profiles.indexOfFirst { it.id == id }
+            if (from < 0) return@edit st
+            val target = to.coerceIn(0, st.profiles.lastIndex)
+            if (target == from) return@edit st
+            val list = st.profiles.toMutableList()
+            list.add(target, list.removeAt(from))
+            st.copy(profiles = list)
+        }
+    }
+
     /** Moves the profile at [from] to [to] (indices in the current list). */
     suspend fun move(from: Int, to: Int) {
         edit { st ->
@@ -177,6 +193,7 @@ class ProfilesRepository(
 
     private suspend fun edit(transform: (ProfilesState) -> ProfilesState) {
         dataStore.edit { prefs ->
+            preserveUnreadable(prefs)
             val next = transform(read(prefs))
             write(prefs, next)
         }
@@ -185,6 +202,22 @@ class ProfilesRepository(
     companion object {
         internal val PROFILES = stringPreferencesKey("profiles_json")
         internal val ACTIVE = stringPreferencesKey("active_profile_id")
+
+        /**
+         * Where a stored profile list that could not be read is kept before anything is written
+         * over it, so a bug or a bad file never silently destroys the user's servers.
+         */
+        internal val UNREADABLE_BACKUP = stringPreferencesKey("profiles_json_unreadable")
+
+        internal fun preserveUnreadable(prefs: MutablePreferences) {
+            val raw = prefs[PROFILES] ?: return
+            val readable = try {
+                ProfileJson.decodeStore(raw).isNotEmpty()
+            } catch (e: Exception) {
+                false
+            }
+            if (!readable && prefs[UNREADABLE_BACKUP] == null) prefs[UNREADABLE_BACKUP] = raw
+        }
 
         /** Id of the profile made from pre-profile settings or from defaults on a fresh install. */
         const val DEFAULT_ID = "default"

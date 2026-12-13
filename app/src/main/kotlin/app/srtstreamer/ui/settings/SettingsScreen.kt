@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +55,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import app.srtstreamer.R
 import app.srtstreamer.core.model.AudioInput
 import app.srtstreamer.core.model.AudioSettings
@@ -88,6 +92,13 @@ private enum class BluetoothDialog { NONE, EXPLAIN, BLOCKED }
 @Composable
 fun SettingsRoute(viewModel: SettingsViewModel, permissions: PermissionController, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val deleted by viewModel.profileDeleted.collectAsStateWithLifecycle()
+    // The profile was deleted elsewhere (such as the debug hook): nothing is left to edit. Waits
+    // until the screen is in front, so a deletion while the app is in the background still closes it.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(deleted, lifecycleOwner) {
+        if (deleted) lifecycleOwner.withResumed { onBack() }
+    }
     var bluetoothDialog by rememberSaveable { mutableStateOf(BluetoothDialog.NONE) }
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
 
@@ -183,7 +194,11 @@ fun SettingsScreenContent(
             TopAppBar(
                 title = {
                     Column {
-                        Text(stringResource(R.string.settings_title))
+                        Text(
+                            state?.profileName ?: stringResource(R.string.settings_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (state != null) {
                             val problems = state.errors.size
                             Text(
@@ -219,7 +234,11 @@ fun SettingsScreenContent(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (state.streamActive) LiveBanner()
+                when {
+                    state.liveRestricted -> Banner(stringResource(R.string.settings_live_banner))
+                    state.streamActive -> Banner(stringResource(R.string.settings_live_other_banner))
+                }
+                ProfileSection(state, actions)
                 ConnectionSection(state, actions)
                 VideoSection(state, actions)
                 AudioSection(state, actions, onSelectAudioInput)
@@ -230,10 +249,10 @@ fun SettingsScreenContent(
 }
 
 @Composable
-private fun LiveBanner() {
+private fun Banner(text: String) {
     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
         Text(
-            stringResource(R.string.settings_live_banner),
+            text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -244,8 +263,19 @@ private fun LiveBanner() {
 // Sections
 
 @Composable
+private fun ProfileSection(state: SettingsUiState, actions: SettingsActions) {
+    Section(R.string.settings_section_profile) {
+        DraftField(
+            state, actions, SettingsField.NAME, enabled = true,
+            hint = stringResource(R.string.settings_profile_name_hint),
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+    }
+}
+
+@Composable
 private fun ConnectionSection(state: SettingsUiState, actions: SettingsActions) {
-    val editable = !state.streamActive
+    val editable = !state.liveRestricted
     val srt = state.settings.srt
     var showPassphrase by rememberSaveable { mutableStateOf(false) }
     Section(R.string.settings_section_srt) {
@@ -322,7 +352,7 @@ private fun ConnectionSection(state: SettingsUiState, actions: SettingsActions) 
 
 @Composable
 private fun VideoSection(state: SettingsUiState, actions: SettingsActions) {
-    val editable = !state.streamActive
+    val editable = !state.liveRestricted
     val video = state.settings.video
     val support = state.modeSupport
     Section(R.string.settings_section_video) {
@@ -377,12 +407,12 @@ private fun VideoSection(state: SettingsUiState, actions: SettingsActions) {
 
 @Composable
 private fun AudioSection(state: SettingsUiState, actions: SettingsActions, onSelectAudioInput: (AudioInput) -> Unit) {
-    val editable = !state.streamActive
+    val editable = !state.liveRestricted
     val audio = state.settings.audio
     Section(R.string.settings_section_audio) {
         Column {
             FieldLabel(R.string.settings_audio_input, enabled = true)
-            if (state.streamActive) Hint(stringResource(R.string.settings_applies_now))
+            if (state.liveRestricted) Hint(stringResource(R.string.settings_applies_now))
             for (input in AudioInput.entries) {
                 val connected = input in state.connectedInputs
                 RadioRow(
@@ -441,7 +471,7 @@ private fun AudioSection(state: SettingsUiState, actions: SettingsActions, onSel
 
 @Composable
 private fun GeneralSection(state: SettingsUiState, actions: SettingsActions) {
-    val editable = !state.streamActive
+    val editable = !state.liveRestricted
     Section(R.string.settings_section_general) {
         SwitchRow(R.string.settings_record_locally, R.string.settings_record_locally_hint, state.settings.recordLocally, actions::setRecordLocally, editable)
         Choice(
@@ -465,6 +495,8 @@ private val DecimalKeyboard = KeyboardOptions(keyboardType = KeyboardType.Decima
 private fun errorText(state: SettingsUiState, field: SettingsField): String? = when (val error = state.errors[field]) {
     null -> null
     FieldError.NotANumber -> stringResource(R.string.problem_not_a_number)
+    FieldError.NameBlank -> stringResource(R.string.problem_name_blank)
+    FieldError.NameTaken -> stringResource(R.string.problem_name_taken)
     is FieldError.Invalid -> problemMessage(error.problem).resolve()
 }
 

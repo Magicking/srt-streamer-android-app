@@ -34,8 +34,9 @@ fun parseKbps(text: String): Int? {
 
 fun kbpsText(bps: Int): String = bandwidthText(bps.toLong(), BandwidthUnit.KBPS)
 
-/** The text inputs of the settings screen exactly as typed. */
+/** The text inputs of the settings screen exactly as typed. [name] is the profile's name. */
 data class TextDraft(
+    val name: String,
     val host: String,
     val port: String,
     val streamId: String,
@@ -47,6 +48,7 @@ data class TextDraft(
     val keyframeIntervalSec: String,
 ) {
     fun text(field: SettingsField): String? = when (field) {
+        SettingsField.NAME -> name
         SettingsField.HOST -> host
         SettingsField.PORT -> port
         SettingsField.STREAM_ID -> streamId
@@ -59,6 +61,7 @@ data class TextDraft(
     }
 
     fun with(field: SettingsField, text: String): TextDraft = when (field) {
+        SettingsField.NAME -> copy(name = text)
         SettingsField.HOST -> copy(host = text)
         SettingsField.PORT -> copy(port = text)
         SettingsField.STREAM_ID -> copy(streamId = text)
@@ -75,9 +78,10 @@ data class TextDraft(
             it !in setOf(SettingsField.FPS, SettingsField.AUDIO_BITRATE, SettingsField.SAMPLE_RATE, SettingsField.CHANNELS)
         }
 
-        fun from(settings: AppSettings): TextDraft {
+        fun from(settings: AppSettings, name: String = ""): TextDraft {
             val unit = bandwidthUnitFor(settings.srt.maxBandwidthBps)
             return TextDraft(
+                name = name,
                 host = settings.srt.host,
                 port = settings.srt.port.toString(),
                 streamId = settings.srt.streamId,
@@ -96,6 +100,12 @@ sealed interface FieldError {
     /** The text is empty or not a number. */
     data object NotANumber : FieldError
     data class Invalid(val problem: SettingsProblem) : FieldError
+
+    /** The profile name is empty. */
+    data object NameBlank : FieldError
+
+    /** Another profile already has this name. */
+    data object NameTaken : FieldError
 }
 
 data class DraftEvaluation(
@@ -108,7 +118,8 @@ data class DraftEvaluation(
 
 /**
  * Checks [draft] against the stored settings [base]. Every problem [SettingsValidator] reports is
- * attached to its field, including problems of stored values that are not text fields.
+ * attached to its field, including problems of stored values that are not text fields. The
+ * profile name is not part of the settings and is checked by the caller.
  */
 fun evaluateDraft(draft: TextDraft, base: AppSettings): DraftEvaluation {
     val errors = LinkedHashMap<SettingsField, FieldError>()

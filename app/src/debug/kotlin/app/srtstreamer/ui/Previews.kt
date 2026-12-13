@@ -21,6 +21,8 @@ import app.srtstreamer.core.model.SrtSettings
 import app.srtstreamer.core.model.StreamError
 import app.srtstreamer.core.model.StreamState
 import app.srtstreamer.core.model.StreamStats
+import app.srtstreamer.core.settings.ProfilesState
+import app.srtstreamer.core.settings.ServerProfile
 import app.srtstreamer.fake.FakeStreamingEngine
 import app.srtstreamer.ui.camera.CameraCallbacks
 import app.srtstreamer.ui.camera.CameraScreenContent
@@ -28,6 +30,10 @@ import app.srtstreamer.ui.camera.CameraScreenState
 import app.srtstreamer.ui.camera.PermissionPrompt
 import app.srtstreamer.ui.camera.toStatusUi
 import app.srtstreamer.ui.permissions.AppPermission
+import app.srtstreamer.ui.servers.ServersCallbacks
+import app.srtstreamer.ui.servers.ServersScreenContent
+import app.srtstreamer.ui.servers.ServersUiState
+import app.srtstreamer.ui.servers.summaries
 import app.srtstreamer.ui.settings.BandwidthUnit
 import app.srtstreamer.ui.settings.ModeSupportTable
 import app.srtstreamer.ui.settings.SettingsActions
@@ -38,6 +44,15 @@ import app.srtstreamer.ui.settings.evaluateDraft
 import app.srtstreamer.ui.theme.SrtStreamerTheme
 
 private val previewSettings = AppSettings(srt = SrtSettings(host = "ingest.example.com", passphrase = "correct horse"))
+
+private val previewServers = ProfilesState(
+    profiles = listOf(
+        ServerProfile("a", "Studio", previewSettings),
+        ServerProfile("b", "Field kit, long name that does not fit", AppSettings(srt = SrtSettings(host = "2001:db8::7", port = 7001))),
+        ServerProfile("c", "OBS on laptop", AppSettings(srt = SrtSettings(mode = SrtMode.LISTENER, port = 9710))),
+    ),
+    activeId = "a",
+).summaries()
 
 private val previewStats = StreamStats(
     videoBitrateBps = 3_740_000,
@@ -73,6 +88,7 @@ private fun CameraPreview(
                 muted = muted,
                 recording = streamState is StreamState.Live,
                 statsVisible = statsVisible,
+                servers = previewServers,
             ),
             audioLevel = { AudioLevel(-18f, -9f) },
             stats = { previewStats },
@@ -138,18 +154,20 @@ private object NoSettingsActions : SettingsActions {
 }
 
 @Composable
-private fun SettingsPreview(streamActive: Boolean, draftEdit: (TextDraft) -> TextDraft = { it }) {
+private fun SettingsPreview(streamActive: Boolean, activeProfile: Boolean = true, draftEdit: (TextDraft) -> TextDraft = { it }) {
     val engine = FakeStreamingEngine()
-    val draft = draftEdit(TextDraft.from(previewSettings))
+    val draft = draftEdit(TextDraft.from(previewSettings, "Studio"))
     val evaluation = evaluateDraft(draft, previewSettings)
     SrtStreamerTheme {
         SettingsScreenContent(
             state = SettingsUiState(
                 settings = previewSettings,
+                profileName = "Studio",
                 draft = draft,
                 errors = evaluation.errors,
                 unsaved = evaluation.unsaved,
                 streamActive = streamActive,
+                isActiveProfile = activeProfile,
                 modeSupport = ModeSupportTable(engine.capabilities),
                 connectedInputs = setOf(AudioInput.BUILT_IN, AudioInput.BLUETOOTH),
                 effects = engine.audioEffects,
@@ -172,3 +190,26 @@ private fun SettingsErrorsPreview() = SettingsPreview(streamActive = false) { it
 @Preview(name = "Settings while live", heightDp = 900)
 @Composable
 private fun SettingsLivePreview() = SettingsPreview(streamActive = true)
+
+@Preview(name = "Settings of another server while live", heightDp = 900)
+@Composable
+private fun SettingsOtherLivePreview() = SettingsPreview(streamActive = true, activeProfile = false)
+
+@Composable
+private fun ServersPreview(streamActive: Boolean) {
+    SrtStreamerTheme {
+        ServersScreenContent(
+            state = ServersUiState(servers = previewServers, streamActive = streamActive),
+            snackbarHostState = remember { SnackbarHostState() },
+            callbacks = ServersCallbacks(),
+        )
+    }
+}
+
+@Preview(name = "Servers")
+@Composable
+private fun ServersIdlePreview() = ServersPreview(streamActive = false)
+
+@Preview(name = "Servers while live", widthDp = 800, heightDp = 360)
+@Composable
+private fun ServersLivePreview() = ServersPreview(streamActive = true)

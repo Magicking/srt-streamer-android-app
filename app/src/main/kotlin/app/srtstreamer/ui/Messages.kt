@@ -62,8 +62,12 @@ fun errorFix(error: StreamError): ErrorFix = when (error) {
     -> ErrorFix.NONE
 }
 
-/** The settings input a problem belongs to. */
+/**
+ * An input of the settings screen. Every field but [NAME] is where a [SettingsProblem] belongs;
+ * the profile name is checked against the other profiles instead.
+ */
 enum class SettingsField {
+    NAME,
     HOST, PORT, STREAM_ID, PASSPHRASE, LATENCY, MAX_BANDWIDTH,
     VIDEO_BITRATE, FPS, KEYFRAME_INTERVAL,
     AUDIO_BITRATE, SAMPLE_RATE, CHANNELS,
@@ -116,6 +120,7 @@ fun problemMessage(problem: SettingsProblem): UiText = when (problem) {
 
 @StringRes
 fun fieldLabel(field: SettingsField): Int = when (field) {
+    SettingsField.NAME -> R.string.settings_profile_name
     SettingsField.HOST -> R.string.settings_host
     SettingsField.PORT -> R.string.settings_port
     SettingsField.STREAM_ID -> R.string.settings_stream_id

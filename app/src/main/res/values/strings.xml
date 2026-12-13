@@ -117,6 +117,8 @@
     <string name="problem_sample_rate_unsupported">Pick one of the listed sample rates.</string>
     <string name="problem_channel_count_unsupported">Pick mono or stereo.</string>
     <string name="problem_not_a_number">Enter a number.</string>
+    <string name="problem_name_blank">Enter a name.</string>
+    <string name="problem_name_taken">Another server already has this name.</string>
 
     <!-- Notices -->
     <string name="event_audio_interrupted_call">Audio paused during the phone call. It resumes when the call ends.</string>
@@ -162,6 +164,10 @@
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
+    <string name="settings_section_profile">Server</string>
+    <string name="settings_profile_name">Profile name</string>
+    <string name="settings_profile_name_hint">Shown in the server list and on the camera screen</string>
+    <string name="settings_live_other_banner">You are live with another server. Changes here are saved for this server and used the next time it streams.</string>
     <string name="settings_status_saved">All changes saved</string>
     <string name="settings_status_unsaved">Not saved: %1$d to fix</string>
     <string name="settings_status_problems">To fix before streaming: %1$d</string>
@@ -224,6 +230,59 @@
     <string name="settings_record_locally_hint">Save every stream as an MP4 on this phone as well.</string>
     <string name="settings_orientation">Orientation</string>
     <string name="settings_orientation_hint">While a stream runs, the screen stays as it was when the stream started.</string>
+
+    <!-- Server profiles: shared -->
+    <string name="server_no_host">No host set · port %1$d</string>
+    <string name="server_listening">Listening on :%1$d</string>
+    <string name="server_mode_encrypted">%1$s · encrypted</string>
+    <string name="two_sentences">%1$s %2$s</string>
+
+    <!-- Server chip and picker on the camera screen -->
+    <string name="server_chip_description">Server %1$s, %2$s</string>
+    <string name="server_chip_open">Change server</string>
+    <string name="server_chip_locked">Locked while streaming</string>
+    <string name="server_sheet_title">Stream to</string>
+    <string name="server_sheet_manage">Manage servers</string>
+
+    <!-- Servers screen -->
+    <string name="servers_title">Servers</string>
+    <string name="servers_new_name">Server</string>
+    <string name="servers_active">Active</string>
+    <string name="servers_action_add">Add server</string>
+    <string name="servers_action_import">Import servers</string>
+    <string name="servers_action_export_all">Export all servers</string>
+    <string name="servers_action_more">More options for %1$s</string>
+    <string name="servers_action_edit">Edit</string>
+    <string name="servers_action_set_active">Set active</string>
+    <string name="servers_action_duplicate">Duplicate</string>
+    <string name="servers_action_export">Export</string>
+    <string name="servers_action_delete">Delete</string>
+    <string name="servers_action_move_up">Move up</string>
+    <string name="servers_action_move_down">Move down</string>
+    <string name="servers_drag_handle">Drag to reorder</string>
+    <string name="servers_live_banner">You are live. Stop the stream to switch servers or to delete the one in use. Everything else can be changed now.</string>
+    <string name="servers_switch_while_live">Stop the stream before switching servers.</string>
+    <string name="servers_delete_while_live">Stop the stream before deleting the server in use.</string>
+    <string name="servers_delete_title">Delete “%1$s”?</string>
+    <string name="servers_delete_body">Its settings will be removed from this phone. This can’t be undone.</string>
+    <string name="servers_delete_body_active">This is the active server. Its settings will be removed from this phone and a neighbouring server becomes active. This can’t be undone.</string>
+    <string name="servers_export_warning_title">Passphrases in plain text</string>
+    <string name="servers_export_warning_body">The file will contain the passphrases of the exported servers in plain text. Anyone who gets the file can send to or receive from those servers. Keep it somewhere safe.</string>
+    <string name="servers_export_failed">The file couldn’t be written. Try another location.</string>
+    <string name="servers_import_failed">Nothing imported. %1$s</string>
+    <string name="servers_import_unreadable">Nothing imported: the file couldn’t be read.</string>
+    <plurals name="servers_imported">
+        <item quantity="one">Imported %d server.</item>
+        <item quantity="other">Imported %d servers.</item>
+    </plurals>
+    <plurals name="servers_import_skipped">
+        <item quantity="one">%d entry couldn’t be read and was skipped.</item>
+        <item quantity="other">%d entries couldn’t be read and were skipped.</item>
+    </plurals>
+    <plurals name="servers_exported">
+        <item quantity="one">Exported %d server.</item>
+        <item quantity="other">Exported %d servers.</item>
+    </plurals>
 
     <!-- Leaving settings with invalid input -->
     <string name="unsaved_title">Some changes aren’t saved</string>

@@ -6,6 +6,8 @@ import app.srtstreamer.core.model.SettingsProblem
 import app.srtstreamer.core.model.StreamError
 import app.srtstreamer.core.model.StreamEvent
 import app.srtstreamer.core.model.StreamState
+import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.settings.ServerProfile
 import app.srtstreamer.fake.FakeStreamingEngine
 import app.srtstreamer.ui.ErrorFix
 import app.srtstreamer.ui.camera.CameraEffect
@@ -35,12 +37,12 @@ class CameraViewModelTest {
     val mainRule = MainDispatcherRule()
 
     private val engine = FakeStreamingEngine()
-    private val store = FakeSettingsStore()
+    private val profiles = FakeProfileStore()
     private var now = 50_000L
     private val granted = setOf(CAMERA, MICROPHONE, NOTIFICATIONS)
 
     private fun TestScope.viewModel(sdkInt: Int = 34): CameraViewModel =
-        CameraViewModel(engine, store, sdkInt) { now }.also { vm ->
+        CameraViewModel(engine, profiles, sdkInt) { now }.also { vm ->
             // The screen is always collecting; `state.value` is only current while someone is.
             backgroundScope.launch { vm.state.collect { } }
         }
@@ -59,7 +61,7 @@ class CameraViewModelTest {
         assertTrue(vm.state.value.camera.isOpen)
         assertTrue(vm.state.value.muted)
 
-        store.settings.value = validSettings.copy(audioOnly = true)
+        profiles.setActiveSettings(validSettings.copy(audioOnly = true))
         assertTrue(vm.state.value.audioOnly)
     }
 
@@ -81,7 +83,7 @@ class CameraViewModelTest {
 
     @Test
     fun invalidSettingsBlockTheStartAndAreReported() = test {
-        store.settings.value = validSettings.copy(srt = validSettings.srt.copy(host = "", latencyMs = 1))
+        profiles.setActiveSettings(validSettings.copy(srt = validSettings.srt.copy(host = "", latencyMs = 1)))
         val vm = viewModel()
         vm.effects.test {
             vm.onStartClicked(emptySet())
@@ -146,7 +148,7 @@ class CameraViewModelTest {
 
     @Test
     fun audioOnlyStartsWithoutTheCameraPermission() = test {
-        store.settings.value = validSettings.copy(audioOnly = true)
+        profiles.setActiveSettings(validSettings.copy(audioOnly = true))
         val vm = viewModel(sdkInt = 30)
         vm.onStartClicked(setOf(MICROPHONE))
         assertEquals(1, engine.startedWith.size)
@@ -154,7 +156,7 @@ class CameraViewModelTest {
 
     @Test
     fun bluetoothInputAsksForBluetoothOnceButStartsAnyway() = test {
-        store.settings.value = validSettings.copy(audio = validSettings.audio.copy(input = AudioInput.BLUETOOTH))
+        profiles.setActiveSettings(validSettings.copy(audio = validSettings.audio.copy(input = AudioInput.BLUETOOTH)))
         val vm = viewModel()
         vm.effects.test {
             vm.onStartClicked(granted)
@@ -291,7 +293,7 @@ class CameraViewModelTest {
     @Test
     fun simulatedEngineGoesLiveAndProducesStatsAndLevels() = test {
         val simulated = FakeStreamingEngine(scope = backgroundScope)
-        val vm = CameraViewModel(simulated, store, 34) { now }
+        val vm = CameraViewModel(simulated, profiles, 34) { now }
         backgroundScope.launch { vm.state.collect { } }
         vm.onStartClicked(granted)
         assertEquals(StatusUi.Connecting, vm.state.value.status)
@@ -306,5 +308,70 @@ class CameraViewModelTest {
         vm.onStartClicked(granted)
         advanceTimeBy(1_000)
         assertEquals(StreamState.Error(StreamError.ConnectionTimeout), simulated.state.value)
+    }
+
+    // Server chip and picker
+
+    private val twoServers = FakeProfileStore.of(
+        ServerProfile("a", "Studio", validSettings),
+        ServerProfile("b", "Field", validSettings.copy(srt = validSettings.srt.copy(host = "field.example.com", port = 7001))),
+        ServerProfile("c", "Laptop", validSettings.copy(srt = validSettings.srt.copy(mode = SrtMode.LISTENER))),
+        activeId = "a",
+    )
+
+    private fun TestScope.pickerViewModel(): CameraViewModel =
+        CameraViewModel(engine, twoServers, 34) { now }.also { vm -> backgroundScope.launch { vm.state.collect { } } }
+
+    @Test
+    fun chipShowsTheActiveServerAndTheSheetListsAllInOrder() = test {
+        val vm = pickerViewModel()
+        assertEquals("Studio", vm.state.value.activeServer?.name)
+        assertEquals(listOf("Studio", "Field", "Laptop"), vm.state.value.servers.map { it.name })
+        assertEquals(listOf(true, false, false), vm.state.value.servers.map { it.active })
+        assertTrue(vm.state.value.serverPickerEnabled)
+
+        vm.openServerSheet()
+        assertTrue(vm.state.value.serverSheetOpen)
+        vm.closeServerSheet()
+        assertFalse(vm.state.value.serverSheetOpen)
+    }
+
+    @Test
+    fun choosingAServerMakesItActiveAndStartUsesIt() = test {
+        val vm = pickerViewModel()
+        vm.openServerSheet()
+        vm.selectServer("b")
+        assertFalse(vm.state.value.serverSheetOpen)
+        assertEquals("b", twoServers.current.activeId)
+        assertEquals("Field", vm.state.value.activeServer?.name)
+
+        vm.onStartClicked(granted)
+        assertEquals("field.example.com", engine.startedWith.single().srt.host)
+    }
+
+    @Test
+    fun chipIsDisabledAndTheSheetCannotOpenWhileStreaming() = test {
+        val vm = pickerViewModel()
+        vm.onStartClicked(granted)
+        assertFalse(vm.state.value.serverPickerEnabled)
+
+        vm.openServerSheet()
+        assertFalse(vm.state.value.serverSheetOpen)
+        vm.selectServer("b")
+        assertEquals("a", twoServers.current.activeId)
+        assertTrue(twoServers.selects.isEmpty())
+
+        vm.onStopClicked()
+        assertTrue(vm.state.value.serverPickerEnabled)
+    }
+
+    @Test
+    fun anOpenSheetClosesWhenAStreamStarts() = test {
+        val vm = pickerViewModel()
+        vm.openServerSheet()
+        engine.start(validSettings)
+        assertFalse(vm.state.value.serverSheetOpen)
+        engine.stop()
+        assertFalse("it does not pop up again", vm.state.value.serverSheetOpen)
     }
 }

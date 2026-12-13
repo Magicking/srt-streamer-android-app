@@ -3,6 +3,7 @@ package app.srtstreamer.ui
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -19,22 +20,38 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import app.srtstreamer.AppContainer
 import app.srtstreamer.core.model.AppSettings
 import app.srtstreamer.streaming.StreamingEngine
 import app.srtstreamer.ui.camera.CameraRoute
 import app.srtstreamer.ui.camera.CameraViewModel
 import app.srtstreamer.ui.permissions.rememberPermissionController
+import app.srtstreamer.ui.servers.ServersRoute
+import app.srtstreamer.ui.servers.ServersViewModel
 import app.srtstreamer.ui.settings.SettingsRoute
 import app.srtstreamer.ui.settings.SettingsViewModel
 import android.view.Display
 
 private const val ROUTE_CAMERA = "camera"
-private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SERVERS = "servers"
+private const val ARG_PROFILE_ID = "profileId"
+private const val ROUTE_SETTINGS = "settings/{$ARG_PROFILE_ID}"
 
+private fun settingsRoute(profileId: String) = "settings/${Uri.encode(profileId)}"
+
+/**
+ * Screens: camera, servers (the profile list) and settings of one profile. Settings is reached
+ * from the camera (active profile) or from servers (any profile); back returns to where it came
+ * from. Start always reads the active profile at the time of the tap.
+ */
 @Composable
 fun AppRoot(container: AppContainer) {
     val engine = container.engine
@@ -52,31 +69,57 @@ fun AppRoot(container: AppContainer) {
             val viewModel: CameraViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer {
-                        CameraViewModel(engine, container.settingsStore, Build.VERSION.SDK_INT, SystemClock::elapsedRealtime)
+                        CameraViewModel(engine, container.profileStore, Build.VERSION.SDK_INT, SystemClock::elapsedRealtime)
                     }
                 },
             )
             CameraRoute(
                 viewModel = viewModel,
                 permissions = permissions,
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                onOpenSettings = dropUnlessResumedWith { id: String -> navController.navigate(settingsRoute(id)) { launchSingleTop = true } },
+                onOpenServers = dropUnlessResumed { navController.navigate(ROUTE_SERVERS) { launchSingleTop = true } },
             )
         }
-        composable(ROUTE_SETTINGS) {
+        composable(ROUTE_SERVERS) {
+            val viewModel: ServersViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        ServersViewModel(container.profileStore, engine, container.applicationScope, container.ioDispatcher)
+                    }
+                },
+            )
+            ServersRoute(
+                viewModel = viewModel,
+                onBack = dropUnlessResumed { navController.popBackStack() },
+                onOpenSettings = dropUnlessResumedWith { id: String -> navController.navigate(settingsRoute(id)) { launchSingleTop = true } },
+            )
+        }
+        composable(ROUTE_SETTINGS, arguments = listOf(navArgument(ARG_PROFILE_ID) { type = NavType.StringType })) { entry ->
+            val profileId = entry.arguments?.getString(ARG_PROFILE_ID).orEmpty()
             val viewModel: SettingsViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer {
-                        SettingsViewModel(engine, container.settingsStore, container.applicationScope, container.ioDispatcher)
+                        SettingsViewModel(engine, container.profileStore, profileId, container.applicationScope, container.ioDispatcher)
                     }
                 },
             )
             SettingsRoute(
                 viewModel = viewModel,
                 permissions = permissions,
-                onBack = { navController.popBackStack(ROUTE_CAMERA, inclusive = false) },
+                onBack = dropUnlessResumed { navController.popBackStack() },
             )
         }
     }
+}
+
+/**
+ * [dropUnlessResumed] for a callback with an argument: a second tap during the navigation
+ * animation, or a call from a screen that is already leaving, does nothing.
+ */
+@Composable
+private fun <T> dropUnlessResumedWith(block: (T) -> Unit): (T) -> Unit {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return { value -> if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) block(value) }
 }
 
 /** Applies the orientation setting, and pins the screen as it is while a stream runs. */

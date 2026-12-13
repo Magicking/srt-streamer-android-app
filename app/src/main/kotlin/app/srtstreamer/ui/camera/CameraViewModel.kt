@@ -9,12 +9,14 @@ import app.srtstreamer.core.model.AudioLevel
 import app.srtstreamer.core.model.SettingsProblem
 import app.srtstreamer.core.model.StreamState
 import app.srtstreamer.core.model.StreamStats
-import app.srtstreamer.data.SettingsStore
+import app.srtstreamer.data.ProfileStore
 import app.srtstreamer.streaming.CameraUiState
 import app.srtstreamer.streaming.StreamingEngine
 import app.srtstreamer.ui.UiText
 import app.srtstreamer.ui.eventMessage
 import app.srtstreamer.ui.permissions.AppPermission
+import app.srtstreamer.ui.servers.ServerSummary
+import app.srtstreamer.ui.servers.summaries
 import app.srtstreamer.ui.uiText
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class CameraScreenState(
     /** Null until the stored settings have been read. */
@@ -41,8 +44,18 @@ data class CameraScreenState(
     val statsVisible: Boolean = false,
     /** Set when Start was refused because of these; the screen offers to open settings. */
     val startProblems: List<SettingsProblem> = emptyList(),
+    /** Every profile in list order, for the server picker. Empty until read. */
+    val servers: List<ServerSummary> = emptyList(),
+    /** The server picker sheet is open. Never true while a stream is active. */
+    val serverSheetOpen: Boolean = false,
 ) {
     val audioOnly: Boolean get() = settings?.audioOnly == true
+
+    /** The profile Start uses. */
+    val activeServer: ServerSummary? get() = servers.firstOrNull { it.active }
+
+    /** Switching mid-stream would not apply to the running stream, so the picker is locked. */
+    val serverPickerEnabled: Boolean get() = !streamActive && servers.isNotEmpty()
 }
 
 sealed interface CameraEffect {
@@ -50,9 +63,10 @@ sealed interface CameraEffect {
     data class RequestPermissions(val permissions: Set<AppPermission>) : CameraEffect
 }
 
+/** The camera screen. It streams with the active profile of [profiles], read at each Start. */
 class CameraViewModel(
     private val engine: StreamingEngine,
-    store: SettingsStore,
+    private val profiles: ProfileStore,
     private val sdkInt: Int,
     private val elapsedRealtimeMs: () -> Long,
 ) : ViewModel() {
@@ -62,6 +76,7 @@ class CameraViewModel(
         val startProblems: List<SettingsProblem> = emptyList(),
         /** An error the user dismissed; hidden until the engine reports anything else. */
         val dismissedError: StreamState.Error? = null,
+        val serverSheetOpen: Boolean = false,
     )
 
     private val local = MutableStateFlow(Local())
@@ -77,7 +92,11 @@ class CameraViewModel(
     private var zoomTarget: Float? = null
 
     private val engineState: Flow<Pair<StreamState, StatusUi>> = engine.state
-        .onEach { state -> if (state !is StreamState.Error) local.update { it.copy(dismissedError = null) } }
+        .onEach { state ->
+            if (state !is StreamState.Error) local.update { it.copy(dismissedError = null) }
+            // A stream starting closes the picker for good, not just while it runs.
+            if (state.isActive) local.update { it.copy(serverSheetOpen = false) }
+        }
         .map { it to it.toStatusUi(elapsedRealtimeMs()) }
 
     private val camera: Flow<CameraUiState> = engine.camera.onEach { new ->
@@ -86,9 +105,10 @@ class CameraViewModel(
     }
 
     val state: StateFlow<CameraScreenState> = combine(
-        combine(store.settings, engineState, camera, engine.isMuted, engine.isRecording) { settings, (raw, status), camera, muted, recording ->
+        combine(profiles.state, engineState, camera, engine.isMuted, engine.isRecording) { profilesState, (raw, status), camera, muted, recording ->
             raw to CameraScreenState(
-                settings = settings,
+                settings = profilesState.active.settings,
+                servers = profilesState.summaries(),
                 status = status,
                 streamActive = raw.isActive,
                 camera = camera,
@@ -102,6 +122,7 @@ class CameraViewModel(
             status = if (raw is StreamState.Error && raw == local.dismissedError) StatusUi.Idle else base.status,
             statsVisible = local.statsVisible,
             startProblems = local.startProblems,
+            serverSheetOpen = local.serverSheetOpen && !base.streamActive,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CameraScreenState())
 
@@ -161,6 +182,22 @@ class CameraViewModel(
     }
 
     fun toggleStats() = local.update { it.copy(statsVisible = !it.statsVisible) }
+
+    // Server picker
+
+    fun openServerSheet() {
+        if (engine.state.value.isActive) return
+        local.update { it.copy(serverSheetOpen = true) }
+    }
+
+    fun closeServerSheet() = local.update { it.copy(serverSheetOpen = false) }
+
+    /** Makes [id] the active profile and closes the picker. Refused while a stream is active. */
+    fun selectServer(id: String) {
+        local.update { it.copy(serverSheetOpen = false) }
+        if (engine.state.value.isActive) return
+        viewModelScope.launch { if (!engine.state.value.isActive) profiles.select(id) }
+    }
 
     // Camera
 

@@ -8,6 +8,10 @@ import app.srtstreamer.core.model.OrientationLock
 import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.settings.ProfileNames
+import app.srtstreamer.core.settings.ProfilesState
+import app.srtstreamer.core.settings.RenameResult
+import app.srtstreamer.data.ProfileStore
 import app.srtstreamer.data.SettingsStore
 import app.srtstreamer.media.audio.AudioEffectsAvailability
 import app.srtstreamer.streaming.StreamingEngine
@@ -16,11 +20,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,16 +35,26 @@ import kotlinx.coroutines.withContext
 data class SettingsUiState(
     /** What is stored right now. Choices and switches show this directly. */
     val settings: AppSettings,
+    /** The profile's stored name. */
+    val profileName: String,
     val draft: TextDraft,
     val errors: Map<SettingsField, FieldError>,
     val unsaved: Set<SettingsField>,
-    /** While true only the live settings (audio input and effects) can be changed. */
+    /** A stream is running (with whichever profile is active). */
     val streamActive: Boolean,
+    /** This profile is the one streams start with. */
+    val isActiveProfile: Boolean,
     /** Null until the cameras have been queried, or when that failed. */
     val modeSupport: ModeSupportTable?,
     val connectedInputs: Set<AudioInput>,
     val effects: AudioEffectsAvailability,
-)
+) {
+    /**
+     * While true only the live settings (audio input and effects) and the name can be changed:
+     * this profile is streaming. Other profiles stay fully editable during a stream.
+     */
+    val liveRestricted: Boolean get() = streamActive && isActiveProfile
+}
 
 /** Everything the settings screen can ask for. */
 interface SettingsActions {
@@ -65,42 +81,67 @@ interface SettingsActions {
 }
 
 /**
+ * Settings of one profile, [profileId].
+ *
  * Save model: every valid change is stored at once. Choices and switches write straight through;
- * text fields are a draft, and each field is stored as soon as it parses and validates. A field in
- * error keeps its stored value and is reported in [SettingsUiState.unsaved], which the screen uses
- * to stop the user from leaving without noticing.
+ * text fields are a draft, and each field is stored as soon as it parses and validates. The name
+ * is stored through [ProfileStore.rename], whose [RenameResult] decides whether it is in error. A
+ * field in error keeps its stored value and is reported in [SettingsUiState.unsaved], which the
+ * screen uses to stop the user from leaving without noticing.
+ *
+ * While a stream runs and this is the active profile, only the live settings change, and each
+ * change is pushed to the engine. Any other profile is edited as usual and never touches the
+ * engine: it is only read at the next start.
  *
  * Writes go through [saveScope], which must outlive the ViewModel, so that leaving the screen
  * right after an edit cannot cancel the write.
  */
 class SettingsViewModel(
     private val engine: StreamingEngine,
-    private val store: SettingsStore,
+    private val profiles: ProfileStore,
+    private val profileId: String,
     private val saveScope: CoroutineScope,
     ioDispatcher: CoroutineDispatcher,
 ) : ViewModel(), SettingsActions {
 
+    private val store: SettingsStore = profiles.settingsFor(profileId)
     private val draft = MutableStateFlow<TextDraft?>(null)
     private val modeSupport = MutableStateFlow<ModeSupportTable?>(null)
     private val writes = Channel<Write>(Channel.UNLIMITED)
 
-    private class Write(val live: Boolean, val transform: (AppSettings) -> AppSettings)
+    /** The last name sent to [ProfileStore.rename] and what it answered. */
+    private val lastRename = MutableStateFlow<Pair<String, RenameResult>?>(null)
+
+    private sealed interface Write {
+        class Settings(val live: Boolean, val transform: (AppSettings) -> AppSettings) : Write
+        class Rename(val name: String) : Write
+    }
+
+    private val profile: Flow<ProfilesState> = profiles.state
+
+    /** True once the profile no longer exists; the screen then closes. */
+    val profileDeleted: StateFlow<Boolean> = profile.map { it.byId(profileId) == null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val state: StateFlow<SettingsUiState?> = combine(
-        store.settings,
+        combine(store.settings, profile, ::Pair),
         draft,
-        engine.state,
+        combine(engine.state, lastRename, ::Pair),
         modeSupport,
         engine.availableAudioInputs,
-    ) { settings, draft, streamState, support, inputs ->
-        if (draft == null) return@combine null
+    ) { (settings, profilesState), draft, (streamState, rename), support, inputs ->
+        val me = profilesState.byId(profileId)
+        if (draft == null || me == null) return@combine null
         val evaluation = evaluateDraft(draft, settings)
+        val nameError = nameError(draft.name, me.name, profilesState, rename)
         SettingsUiState(
             settings = settings,
+            profileName = me.name,
             draft = draft,
-            errors = evaluation.errors,
-            unsaved = evaluation.unsaved,
+            errors = if (nameError == null) evaluation.errors else mapOf(SettingsField.NAME to nameError) + evaluation.errors,
+            unsaved = if (nameError == null) evaluation.unsaved else linkedSetOf(SettingsField.NAME) + evaluation.unsaved,
             streamActive = streamState.isActive,
+            isActiveProfile = profilesState.active.id == profileId,
             modeSupport = support,
             connectedInputs = inputs,
             effects = engine.audioEffects,
@@ -108,7 +149,11 @@ class SettingsViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
-        viewModelScope.launch { draft.value = TextDraft.from(store.settings.first()) }
+        viewModelScope.launch {
+            val settings = store.settings.first()
+            val name = profile.first().byId(profileId)?.name.orEmpty()
+            draft.value = TextDraft.from(settings, name)
+        }
         viewModelScope.launch {
             modeSupport.value = try {
                 ModeSupportTable(withContext(ioDispatcher) { engine.cameraCapabilities() })
@@ -120,21 +165,39 @@ class SettingsViewModel(
         }
         saveScope.launch {
             for (write in writes) {
-                val active = engine.state.value.isActive
-                // Only live settings may change during a stream; the screen disables the rest.
-                if (active && !write.live) continue
-                val updated = store.update(write.transform)
-                if (active) engine.applyLiveSettings(updated)
+                when (write) {
+                    is Write.Rename -> lastRename.value = write.name to profiles.rename(profileId, write.name)
+                    is Write.Settings -> {
+                        val restricted = isLiveRestricted()
+                        // Only live settings may change on the streaming profile; the screen disables the rest.
+                        if (restricted && !write.live) continue
+                        val updated = store.update(write.transform)
+                        if (restricted) engine.applyLiveSettings(updated)
+                    }
+                }
             }
         }
     }
 
-    override fun onTextChange(field: SettingsField, text: String) = editDraft { it.with(field, text) }
+    private suspend fun isLiveRestricted(): Boolean =
+        engine.state.value.isActive && profile.first().active.id == profileId
+
+    override fun onTextChange(field: SettingsField, text: String) {
+        if (field == SettingsField.NAME) {
+            // The name is not a stream setting, so it stays editable during a stream.
+            val current = draft.value ?: return
+            draft.value = current.copy(name = text)
+            val stored = state.value?.profileName
+            if (stored == null || ProfileNames.normalize(text) != stored) writes.trySend(Write.Rename(text))
+            return
+        }
+        editDraft { it.with(field, text) }
+    }
 
     override fun onBandwidthUnitChange(unit: BandwidthUnit) = editDraft { it.copy(bandwidthUnit = unit) }
 
     private fun editDraft(change: (TextDraft) -> TextDraft) {
-        if (engine.state.value.isActive) return
+        if (state.value?.liveRestricted != false) return
         val current = draft.value ?: return
         val edited = change(current)
         draft.value = edited
@@ -143,7 +206,7 @@ class SettingsViewModel(
 
     override fun discardUnsaved() {
         val current = state.value ?: return
-        val stored = TextDraft.from(current.settings)
+        val stored = TextDraft.from(current.settings, current.profileName)
         draft.update { typed ->
             current.unsaved.fold(typed ?: stored) { acc, field -> acc.with(field, stored.text(field).orEmpty()) }
                 .let { if (SettingsField.MAX_BANDWIDTH in current.unsaved) it.copy(bandwidthUnit = stored.bandwidthUnit) else it }
@@ -184,7 +247,24 @@ class SettingsViewModel(
     override fun setOrientationLock(lock: OrientationLock) = save { it.copy(orientationLock = lock) }
 
     private fun save(live: Boolean = false, transform: (AppSettings) -> AppSettings) {
-        writes.trySend(Write(live, transform))
+        writes.trySend(Write.Settings(live, transform))
+    }
+
+    private fun nameError(typed: String, stored: String, profilesState: ProfilesState, rename: Pair<String, RenameResult>?): FieldError? {
+        val clean = ProfileNames.normalize(typed)
+        if (clean == stored) return null
+        val result = when {
+            clean.isEmpty() -> RenameResult.BLANK
+            ProfileNames.isTaken(clean, profilesState.profiles, exceptId = profileId) -> RenameResult.TAKEN
+            // The store has the last word: a name taken in the meantime is refused there.
+            rename != null && rename.first == typed -> rename.second
+            else -> RenameResult.OK
+        }
+        return when (result) {
+            RenameResult.BLANK -> FieldError.NameBlank
+            RenameResult.TAKEN -> FieldError.NameTaken
+            RenameResult.OK, RenameResult.NOT_FOUND -> null
+        }
     }
 
     override fun onCleared() {

@@ -197,8 +197,24 @@ class ProfilesRepositoryTest {
     }
 
     @Test
-    fun `a corrupt profiles value falls back instead of throwing`() = withRepo { repo, store ->
+    fun `a corrupt profiles value falls back and is backed up before the next write`() = withRepo { repo, store ->
         store.edit { it[ProfilesRepository.PROFILES] = "{oops" }
         assertEquals(ProfilesRepository.DEFAULT_NAME, repo.state.first().active.name)
+        repo.add("New")
+        assertEquals("{oops", store.data.first()[ProfilesRepository.UNREADABLE_BACKUP])
+        repo.add("Newer") // a later write does not replace the original backup
+        assertEquals("{oops", store.data.first()[ProfilesRepository.UNREADABLE_BACKUP])
+    }
+
+    @Test
+    fun `moveTo goes by id and clamps the target`() = withRepo { repo, _ ->
+        val a = repo.add("A")
+        repo.add("B")
+        repo.moveTo(a.id, 0)
+        assertEquals(listOf("A", "Default", "B"), repo.state.first().profiles.map { it.name })
+        repo.moveTo(a.id, 99)
+        assertEquals(listOf("Default", "B", "A"), repo.state.first().profiles.map { it.name })
+        repo.moveTo("missing", 0)
+        assertEquals(listOf("Default", "B", "A"), repo.state.first().profiles.map { it.name })
     }
 }

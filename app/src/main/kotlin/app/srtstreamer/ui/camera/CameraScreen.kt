@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,10 +87,19 @@ class CameraCallbacks(
     val onSwitchCamera: () -> Unit = {},
     val onResetZoom: () -> Unit = {},
     val onToggleStats: () -> Unit = {},
+    val onOpenServerSheet: () -> Unit = {},
+    val onCloseServerSheet: () -> Unit = {},
+    val onSelectServer: (String) -> Unit = {},
+    val onManageServers: () -> Unit = {},
 )
 
 @Composable
-fun CameraRoute(viewModel: CameraViewModel, permissions: PermissionController, onOpenSettings: () -> Unit) {
+fun CameraRoute(
+    viewModel: CameraViewModel,
+    permissions: PermissionController,
+    onOpenSettings: (profileId: String) -> Unit,
+    onOpenServers: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val audioLevel = viewModel.audioLevel.collectAsStateWithLifecycle()
     val stats = viewModel.stats.collectAsStateWithLifecycle()
@@ -159,7 +167,7 @@ fun CameraRoute(viewModel: CameraViewModel, permissions: PermissionController, o
         onDismissStartProblems = viewModel::dismissStartProblems,
         onOpenSettings = {
             viewModel.dismissStartProblems()
-            onOpenSettings()
+            state.activeServer?.let { onOpenSettings(it.id) }
         },
         onOpenAppSettings = permissions::openAppSettings,
         onGrantPermissions = { if (prompt?.blocked == true) permissions.openAppSettings() else permissions.request(missing) },
@@ -169,6 +177,13 @@ fun CameraRoute(viewModel: CameraViewModel, permissions: PermissionController, o
         onSwitchCamera = viewModel::switchCamera,
         onResetZoom = viewModel::resetZoom,
         onToggleStats = viewModel::toggleStats,
+        onOpenServerSheet = viewModel::openServerSheet,
+        onCloseServerSheet = viewModel::closeServerSheet,
+        onSelectServer = viewModel::selectServer,
+        onManageServers = {
+            viewModel.closeServerSheet()
+            onOpenServers()
+        },
     )
 
     CameraScreenContent(
@@ -276,6 +291,10 @@ fun CameraScreenContent(
     if (state.startProblems.isNotEmpty()) {
         StartProblemsDialog(state.startProblems, callbacks)
     }
+
+    if (state.serverSheetOpen) {
+        ServerSheet(state.servers, callbacks)
+    }
 }
 
 @Composable
@@ -283,7 +302,10 @@ private fun TopBar(state: CameraScreenState, nowMs: () -> Long, stats: () -> Str
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusChip(state.status, nowMs, statsDurationMs = { stats().durationMs })
         if (state.recording) RecordingBadge()
-        Spacer(Modifier.weight(1f))
+        // Takes the free width; the chip shrinks, then drops its address, before anything else moves.
+        Box(Modifier.weight(1f)) {
+            state.activeServer?.let { ServerChip(it, enabled = state.serverPickerEnabled, onClick = callbacks.onOpenServerSheet) }
+        }
         OverlayIconButton(
             icon = Icons.Filled.QueryStats,
             contentDescription = stringResource(if (state.statsVisible) R.string.action_hide_stats else R.string.action_show_stats),

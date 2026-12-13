@@ -25,6 +25,35 @@ Features:
   foreground service with a Stop action in the notification.
 - **Extras:** optional local MP4 recording while streaming, and orientation lock.
 
+## Servers
+
+The app keeps a list of servers. Each one is a named profile that holds every setting: the SRT
+connection, video, audio and the general options.
+
+- **Pick the server:** tap the chip at the top of the camera screen. The picker is locked while
+  live, because a stream keeps the settings it started with.
+- **Manage the list:** choose **Manage servers** in the picker. From there you can:
+  - add a server, which starts from the defaults;
+  - edit or rename one (tap the row);
+  - duplicate, set active, export, or delete one (the row's ⋮ menu);
+  - reorder the list by dragging the handle.
+
+  The last server cannot be deleted. During a stream the active server's settings are locked,
+  except the mic input and audio effects; any other server can be edited freely.
+- **Import and export:** the download and upload icons import and export JSON through the system
+  file picker. Exported files contain the **passphrases in plain text**; the app warns before
+  writing one. Importing adds the servers to the list, and a clashing name gets " (2)".
+
+The export format:
+
+```json
+{"format": "srt-streamer-profiles", "version": 1,
+ "profiles": [{"name": "LAN", "settings": {"srt_host": "192.168.1.148", "srt_port": 9000, "video_resolution": "FHD_1080"}}]}
+```
+
+A missing or invalid value falls back to its default, so hand-written files only need the fields
+that differ. Settings saved before servers existed appear as a server named **Default**.
+
 ## Build
 
 Requirements:
@@ -131,6 +160,9 @@ ctl() { adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstream
 ctl --es cmd set --es host 192.168.1.148 --ei port 9000 --es mode caller --ei res 1080
 ctl --es cmd start          # the app must be in the foreground (Android 14+ rule)
 ctl --es cmd dump           # state, camera and stats, logged under SrtDebug
+ctl --es cmd list           # servers, * marks the active one
+ctl --es cmd add --es name LAN
+ctl --es cmd select --es name LAN   # `set` always edits the active server
 ctl --es cmd stop
 ```
 
