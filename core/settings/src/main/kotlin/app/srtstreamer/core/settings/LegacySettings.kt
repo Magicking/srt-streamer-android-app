@@ -19,48 +19,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "app_settings",
     // A file that cannot be parsed is replaced, so settings can be saved again afterwards.
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-/**
- * Persistent [AppSettings]. Reading never throws for bad stored data: see [SettingsMapper] for the
- * per-field fallback, and a file that cannot be read at all yields the defaults. The store from
- * [create] also replaces a corrupt file; a store passed to the constructor needs its own
- * corruption handler for [update] to succeed over a corrupt file.
- *
- * Nothing here validates; callers run [SettingsValidator] before starting a stream.
- */
-class SettingsRepository(private val dataStore: DataStore<Preferences>) {
-
-    /** Current settings, then every change. */
-    val settings: Flow<AppSettings> = dataStore.data
-        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { it.toAppSettings() }
-        .distinctUntilChanged()
-
-    /**
-     * Atomically replaces the stored settings with [transform] of the current ones and returns the
-     * result. [transform] may run more than once and must be free of side effects.
-     */
-    suspend fun update(transform: (AppSettings) -> AppSettings): AppSettings {
-        lateinit var updated: AppSettings
-        dataStore.edit { prefs ->
-            updated = transform(prefs.toAppSettings())
-            prefs.putAppSettings(updated)
-        }
-        return updated
-    }
-
-    companion object {
-        /** Repository over the app's single settings file. Any [Context] will do. */
-        fun create(context: Context): SettingsRepository =
-            SettingsRepository(context.applicationContext.settingsDataStore)
-    }
-}
-
+/** Settings stored the pre-profiles way, one preference per field. Read only for migration. */
 internal fun Preferences.toAppSettings(): AppSettings {
     val entries = asMap()
     val flat = HashMap<String, Any?>(entries.size * 2)

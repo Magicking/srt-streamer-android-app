@@ -2,8 +2,9 @@ package app.srtstreamer
 
 import android.app.Application
 import android.content.Context
-import app.srtstreamer.core.settings.SettingsRepository
-import app.srtstreamer.data.RepositorySettingsStore
+import app.srtstreamer.core.settings.ProfilesRepository
+import app.srtstreamer.data.ProfileStore
+import app.srtstreamer.data.RepositoryProfileStore
 import app.srtstreamer.data.SettingsStore
 import app.srtstreamer.streaming.Streaming
 import app.srtstreamer.streaming.StreamingEngine
@@ -19,7 +20,10 @@ class AppContainer(context: Context) {
     /** The process-wide engine; it outlives activities and keeps streaming in the background. */
     val engine: StreamingEngine by lazy { Streaming.engine(appContext) }
 
-    val settingsStore: SettingsStore by lazy { RepositorySettingsStore(SettingsRepository.create(appContext)) }
+    val profileStore: ProfileStore by lazy { RepositoryProfileStore(ProfilesRepository.create(appContext)) }
+
+    /** Settings of the active profile: what the camera screen streams with. */
+    val settingsStore: SettingsStore get() = profileStore.active
 
     /** For work that must finish even if the screen that started it goes away (settings writes). */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
