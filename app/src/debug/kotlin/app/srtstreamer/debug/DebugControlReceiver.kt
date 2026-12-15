@@ -20,9 +20,9 @@ import kotlinx.coroutines.launch
 /**
  * Debug-build hook for scripted QA. Examples:
  *
- *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer \
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer \
  *         --es cmd set --es host 10.0.2.2 --ei port 9000 --es passphrase secret12345 --ez audio_only false
- *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd start
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer --es cmd start
  *
  * Commands: set, start, stop, mute, unmute, record, stoprecord, dump, list, select, add. `set`
  * changes the active profile and takes any of: host,
@@ -33,9 +33,9 @@ import kotlinx.coroutines.launch
  *
  * Server profiles:
  *
- *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd list
- *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd select --es name "Studio A"
- *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer --es cmd add --es name "Studio B"
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer --es cmd list
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer --es cmd select --es name "Studio A"
+ *     adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer --es cmd add --es name "Studio B"
  *
  * - `list` logs one line per profile in list order: id, name, host:port, mode, and `*` on the
  *   active one.

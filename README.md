@@ -156,7 +156,7 @@ Debug builds include a broadcast receiver so settings and the stream can be driv
 scripted testing. It is not in release builds.
 
 ```sh
-ctl() { adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p app.srtstreamer "$@"; }
+ctl() { adb shell am broadcast -a app.srtstreamer.debug.CONTROL -p eu.apps6120.srtstreamer "$@"; }
 ctl --es cmd set --es host 192.168.1.148 --ei port 9000 --es mode caller --ei res 1080
 ctl --es cmd start          # the app must be in the foreground (Android 14+ rule)
 ctl --es cmd dump           # state, camera and stats, logged under SrtDebug

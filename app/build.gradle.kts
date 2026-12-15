@@ -8,7 +8,9 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.srtstreamer"
+        // Store identity (F-Droid, IzzyOnDroid): never change it after the first public release.
+        // The Kotlin namespace stays app.srtstreamer; the two are independent.
+        applicationId = "eu.apps6120.srtstreamer"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
