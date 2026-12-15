@@ -1,14 +1,9 @@
 SRT Streamer
 Copyright (C) 2026 the SRT Streamer authors
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version (SPDX: GPL-3.0-or-later).
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (SPDX: GPL-3.0-or-later).
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU General Public License for more details:
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details:
 https://www.gnu.org/licenses/gpl-3.0.html
 
 Source code: see the project repository linked from the app's store listing.
@@ -17,8 +12,7 @@ Source code: see the project repository linked from the app's store listing.
 Third-party software
 ====================
 
-SRT Streamer includes the following components. Each is distributed under its
-own license, reproduced or referenced below.
+SRT Streamer includes the following components. Each is distributed under its own license, reproduced or referenced below.
 
 srtdroid 1.10.1
   https://github.com/ThibaultBee/srtdroid
@@ -38,9 +32,7 @@ OpenSSL 3.5.1, built into srtdroid
   License: Apache License 2.0
   Source code: https://github.com/openssl/openssl/tree/openssl-3.5.1
 
-Android Jetpack (AndroidX): Activity, Compose (UI, Foundation, Material 3,
-Material icons), Core, DataStore, Lifecycle, Navigation and their AndroidX
-dependencies
+Android Jetpack (AndroidX): Activity, Compose (UI, Foundation, Material 3, Material icons), Core, DataStore, Lifecycle, Navigation and their AndroidX dependencies
   https://developer.android.com/jetpack/androidx
   Copyright The Android Open Source Project
   License: Apache License 2.0
