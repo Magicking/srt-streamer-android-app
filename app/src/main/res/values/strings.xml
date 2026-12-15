@@ -287,4 +287,8 @@
     <!-- Leaving settings with invalid input -->
     <string name="unsaved_title">Some changes aren’t saved</string>
     <string name="unsaved_body">These fields contain values that can’t be used, so the previous values are still stored:</string>
+    <!-- About -->
+    <string name="about_title">About and licenses</string>
+    <string name="about_version">SRT Streamer %1$s</string>
+    <string name="about_license">Free software under the GNU General Public License, version 3 or later. It comes with no warranty. The open-source components it uses and their licenses are listed below.</string>
 </resources>

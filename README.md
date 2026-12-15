@@ -254,3 +254,13 @@ Device-level behaviour was checked manually and with the debug control hook, on 
   the app keeps waiting.
 - **Recordings on Android 8–9:** they go to the app's own Movies folder and do not appear in the
   gallery.
+
+## License
+
+SRT Streamer is free software, released under the
+[GNU General Public License, version 3 or later](LICENSE) (GPL-3.0-or-later).
+
+It includes srtdroid (Apache-2.0), with SRT 1.5.7 (MPL-2.0) and OpenSSL 3.5.1 (Apache-2.0) built
+into it, plus AndroidX, Kotlin libraries and Reorderable (Apache-2.0). The full list is in
+[`app/src/main/assets/third_party_notices.txt`](app/src/main/assets/third_party_notices.txt),
+which the app also shows under **Manage servers → About and licenses** (the ⓘ icon).

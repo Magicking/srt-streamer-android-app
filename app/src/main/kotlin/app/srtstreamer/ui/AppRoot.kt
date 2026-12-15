@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import app.srtstreamer.BuildConfig
+import app.srtstreamer.ui.about.AboutScreen
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.srtstreamer.AppContainer
@@ -42,6 +44,7 @@ import android.view.Display
 
 private const val ROUTE_CAMERA = "camera"
 private const val ROUTE_SERVERS = "servers"
+private const val ROUTE_ABOUT = "about"
 private const val ARG_PROFILE_ID = "profileId"
 private const val ROUTE_SETTINGS = "settings/{$ARG_PROFILE_ID}"
 
@@ -92,7 +95,11 @@ fun AppRoot(container: AppContainer) {
                 viewModel = viewModel,
                 onBack = dropUnlessResumed { navController.popBackStack() },
                 onOpenSettings = dropUnlessResumedWith { id: String -> navController.navigate(settingsRoute(id)) { launchSingleTop = true } },
+                onAbout = dropUnlessResumed { navController.navigate(ROUTE_ABOUT) { launchSingleTop = true } },
             )
+        }
+        composable(ROUTE_ABOUT) {
+            AboutScreen(versionName = BuildConfig.VERSION_NAME, onBack = dropUnlessResumed { navController.popBackStack() })
         }
         composable(ROUTE_SETTINGS, arguments = listOf(navArgument(ARG_PROFILE_ID) { type = NavType.StringType })) { entry ->
             val profileId = entry.arguments?.getString(ARG_PROFILE_ID).orEmpty()

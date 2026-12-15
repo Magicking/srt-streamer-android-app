@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -103,10 +104,11 @@ class ServersCallbacks(
     val onDragMove: (String, String) -> Unit = { _, _ -> },
     val onDragEnd: () -> Unit = {},
     val onMoveBy: (String, Int) -> Unit = { _, _ -> },
+    val onAbout: () -> Unit = {},
 )
 
 @Composable
-fun ServersRoute(viewModel: ServersViewModel, onBack: () -> Unit, onOpenSettings: (String) -> Unit) {
+fun ServersRoute(viewModel: ServersViewModel, onBack: () -> Unit, onOpenSettings: (String) -> Unit, onAbout: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -137,6 +139,7 @@ fun ServersRoute(viewModel: ServersViewModel, onBack: () -> Unit, onOpenSettings
         state = state,
         snackbarHostState = snackbarHostState,
         callbacks = ServersCallbacks(
+            onAbout = onAbout,
             onBack = onBack,
             onAdd = { viewModel.add(newServerName) },
             // Some file managers label JSON as plain text or binary, so anything can be picked.
@@ -205,6 +208,9 @@ fun ServersScreenContent(state: ServersUiState, snackbarHostState: SnackbarHostS
                     }
                     IconButton(onClick = callbacks.onAdd, enabled = state.loaded) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.servers_action_add))
+                    }
+                    IconButton(onClick = callbacks.onAbout) {
+                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.about_title))
                     }
                 },
             )

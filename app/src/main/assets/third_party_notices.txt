@@ -1,0 +1,74 @@
+SRT Streamer
+Copyright (C) 2026 the SRT Streamer authors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (SPDX: GPL-3.0-or-later).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details:
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Source code: see the project repository linked from the app's store listing.
+
+
+Third-party software
+====================
+
+SRT Streamer includes the following components. Each is distributed under its
+own license, reproduced or referenced below.
+
+srtdroid 1.10.1
+  https://github.com/ThibaultBee/srtdroid
+  Copyright Thibault B.
+  License: Apache License 2.0
+
+SRT (Secure Reliable Transport) 1.5.7, built into srtdroid
+  https://github.com/Haivision/srt
+  Copyright (c) Haivision Systems Inc. and contributors
+  License: Mozilla Public License 2.0
+  Source code of this exact version:
+  https://github.com/Haivision/srt/tree/v1.5.7
+
+OpenSSL 3.5.1, built into srtdroid
+  https://www.openssl.org
+  Copyright (c) The OpenSSL Project Authors
+  License: Apache License 2.0
+  Source code: https://github.com/openssl/openssl/tree/openssl-3.5.1
+
+Android Jetpack (AndroidX): Activity, Compose (UI, Foundation, Material 3,
+Material icons), Core, DataStore, Lifecycle, Navigation and their AndroidX
+dependencies
+  https://developer.android.com/jetpack/androidx
+  Copyright The Android Open Source Project
+  License: Apache License 2.0
+
+Kotlin standard library, kotlinx.coroutines, kotlinx.serialization
+  https://github.com/JetBrains/kotlin
+  https://github.com/Kotlin/kotlinx.coroutines
+  https://github.com/Kotlin/kotlinx.serialization
+  Copyright JetBrains s.r.o. and contributors
+  License: Apache License 2.0
+
+Reorderable
+  https://github.com/Calvin-LL/Reorderable
+  Copyright Calvin Liang
+  License: Apache License 2.0
+
+Guava ListenableFuture, Okio, JSpecify (transitive dependencies)
+  License: Apache License 2.0
+
+
+License texts
+=============
+
+Apache License 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Mozilla Public License 2.0
+  https://www.mozilla.org/en-US/MPL/2.0/
+
+GNU General Public License 3.0
+  https://www.gnu.org/licenses/gpl-3.0.html
