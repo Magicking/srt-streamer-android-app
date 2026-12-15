@@ -76,11 +76,12 @@ keyPassword=…
 ```
 
 ```sh
-./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
+./gradlew clean assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
-Release builds are reproducible: two clean builds of the same commit give byte-identical
-unsigned APKs.
+Release builds are reproducible when built clean: a clean build of a commit is byte-identical to
+F-Droid's build of the same commit, including after F-Droid strips the signing block. Always
+include `clean`; an incremental build can produce a different `classes.dex`.
 
 ## Build
 
