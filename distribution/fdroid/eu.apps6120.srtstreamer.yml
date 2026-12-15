@@ -1,0 +1,31 @@
+# Draft recipe for fdroiddata (https://gitlab.com/fdroid/fdroiddata), to be copied to
+# metadata/eu.apps6120.srtstreamer.yml in a fork of that repository. Replace REPO_URL with the
+# public repository before submitting.
+Categories:
+  - Multimedia
+  - Connectivity
+License: GPL-3.0-or-later
+SourceCode: REPO_URL
+IssueTracker: REPO_URL/issues
+Changelog: REPO_URL/blob/HEAD/CHANGELOG.md
+
+AutoName: SRT Streamer
+
+RepoType: git
+Repo: REPO_URL.git
+
+Builds:
+  - versionName: 0.1.0
+    versionCode: 1
+    commit: v0.1.0
+    subdir: app
+    gradle:
+      - yes
+    # srtdroid ships libsrt and OpenSSL as prebuilt .so files inside its AAR from Maven Central
+    # (both FLOSS: MPL-2.0 and Apache-2.0). If a source build is required, srtdroid's own
+    # CMake build (srtdroid-core/src/main/cpp) can be built as a srclib instead.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.1.0
+CurrentVersionCode: 1

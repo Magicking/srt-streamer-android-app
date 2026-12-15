@@ -54,6 +54,34 @@ The export format:
 A missing or invalid value falls back to its default, so hand-written files only need the fields
 that differ. Settings saved before servers existed appear as a server named **Default**.
 
+## Install
+
+SRT Streamer is being prepared for [IzzyOnDroid](https://apt.izzysoft.de/fdroid/) and
+[F-Droid](https://f-droid.org/). Until it is listed there, install the APK from the project's
+releases page, or build it yourself as below.
+
+The store listing (descriptions, screenshots, changelogs) lives in `fastlane/metadata/android/`,
+and the draft F-Droid build recipe in `distribution/fdroid/`.
+
+### Signed release builds
+
+The release APK is unsigned unless a `keystore.properties` file exists at the repository root.
+That file is gitignored; never commit it or the keystore.
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=…
+keyAlias=srtstreamer
+keyPassword=…
+```
+
+```sh
+./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
+```
+
+Release builds are reproducible: two clean builds of the same commit give byte-identical
+unsigned APKs.
+
 ## Build
 
 Requirements:

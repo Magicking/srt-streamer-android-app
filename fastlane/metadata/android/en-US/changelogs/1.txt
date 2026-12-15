@@ -1,0 +1,6 @@
+First release.
+• Live SRT streaming of camera and microphone (H.264 + AAC in MPEG-TS)
+• Caller, listener and rendezvous modes, AES encryption
+• Automatic reconnect and adaptive bitrate
+• Background streaming, live statistics, local MP4 recording
+• A list of servers with their own settings, JSON import and export

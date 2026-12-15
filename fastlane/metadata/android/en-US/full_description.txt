@@ -1,0 +1,30 @@
+<p>SRT Streamer sends your phone's camera and microphone live to a server over <b>SRT</b> (Secure Reliable Transport), the open protocol used for low-latency video contribution. Video is H.264 and audio is AAC, both in one MPEG-TS stream that any standard receiver understands: ffmpeg, OBS Studio, srt-live-transmit, MediaMTX, SRT Live Server and others.</p>
+
+<p><b>Streaming</b></p>
+<ul>
+<li>Caller, listener and rendezvous modes</li>
+<li>AES-128, 192 or 256 encryption with a passphrase, stream ID, latency and bandwidth settings</li>
+<li>Automatic reconnect with backoff; audio and video stay in sync across outages</li>
+<li>Adaptive video bitrate driven by SRT's own network statistics</li>
+<li>Keeps streaming with the screen off or the app in the background, with a Stop button in the notification</li>
+<li>Live statistics: bitrates, frame rate, round-trip time, packet loss, retransmissions, dropped frames, A/V drift</li>
+</ul>
+
+<p><b>Camera and sound</b></p>
+<ul>
+<li>720p, 1080p or 4K at 24, 30 or 60 fps where the camera supports it, in portrait or landscape</li>
+<li>Front and back cameras, tap to focus, pinch to zoom, torch</li>
+<li>Built-in, wired or USB, and Bluetooth microphones</li>
+<li>Noise suppression, echo cancellation and gain control, each with its own switch</li>
+<li>Level meter, and mute that keeps the stream alive with silence</li>
+<li>Phone calls and other apps using the microphone mute the stream automatically and resume it afterwards</li>
+<li>Audio-only mode for low bandwidth</li>
+<li>Optional local MP4 recording while streaming</li>
+</ul>
+
+<p><b>Servers</b></p>
+<p>Keep a list of servers, each with its own complete settings, and switch between them with one tap. Import and export the list as JSON.</p>
+
+<p>No accounts, no ads, no tracking. The app only connects to the servers you enter.</p>
+
+<p>SRT Streamer is free software under the GNU General Public License, version 3 or later.</p>
