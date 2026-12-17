@@ -3,14 +3,14 @@ Categories:
   - Connectivity
   - Multimedia
 License: GPL-3.0-or-later
-SourceCode: REPO_URL
-IssueTracker: REPO_URL/issues
-Changelog: REPO_URL/blob/HEAD/CHANGELOG.md
+SourceCode: https://github.com/Magicking/srt-streamer-android-app
+IssueTracker: https://github.com/Magicking/srt-streamer-android-app/issues
+Changelog: https://github.com/Magicking/srt-streamer-android-app/blob/HEAD/CHANGELOG.md
 
 AutoName: SRT Streamer
 
 RepoType: git
-Repo: REPO_URL.git
+Repo: https://github.com/Magicking/srt-streamer-android-app.git
 
 Builds:
   - versionName: 0.1.0

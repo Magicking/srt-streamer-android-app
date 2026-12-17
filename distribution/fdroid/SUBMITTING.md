@@ -21,9 +21,8 @@ What is already done in this repository:
 
 ## 1. Publish the source
 
-1. Create a public repository (Codeberg, GitHub or GitLab) and push `master` with its full history.
-2. Replace `REPO_URL` in `eu.apps6120.srtstreamer.yml` with the repository URL, without `.git`.
-3. Tag the release commit and push the tag:
+The source is public at https://github.com/Magicking/srt-streamer-android-app, and the recipe
+already points there. Tag the release commit and push the tag:
 
    ```sh
    git tag -a v0.1.0 -m "SRT Streamer 0.1.0"
@@ -50,7 +49,7 @@ Then create `keystore.properties` at the repository root (it is gitignored) and 
 apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 ```
 
-Attach `app-release.apk` to a release named `v0.1.0` on the repository host.
+Attach `app-release.apk` to a GitHub release named `v0.1.0`.
 
 ## 3. IzzyOnDroid
 
@@ -76,7 +75,7 @@ IzzyOnDroid fetches new releases automatically from then on.
    - There are no trackers, no Google Play Services, and no anti-features. The app connects
      only to servers the user enters.
 4. Optional: to ship your own signature instead of F-Droid's, add `AllowedAPKSigningKeys` (the
-   SHA-256 of your signing certificate) and `Binaries: REPO_URL/releases/download/v%v/app-release.apk`
+   SHA-256 of your signing certificate) and `Binaries: https://github.com/Magicking/srt-streamer-android-app/releases/download/v%v/app-release.apk`
    to the recipe. F-Droid then publishes your APK only when its own build of the tag matches it.
 
 ## Releasing a new version

@@ -57,8 +57,9 @@ that differ. Settings saved before servers existed appear as a server named **De
 ## Install
 
 SRT Streamer is being prepared for [IzzyOnDroid](https://apt.izzysoft.de/fdroid/) and
-[F-Droid](https://f-droid.org/). Until it is listed there, install the APK from the project's
-releases page, or build it yourself as below.
+[F-Droid](https://f-droid.org/). Until it is listed there, install the APK from the
+[releases page](https://github.com/Magicking/srt-streamer-android-app/releases), or build it
+yourself as below.
 
 The store listing (descriptions, screenshots, changelogs) lives in `fastlane/metadata/android/`,
 and the draft F-Droid build recipe in `distribution/fdroid/`.
