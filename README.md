@@ -1,5 +1,7 @@
 # SRT Streamer
 
+[![Build](https://github.com/Magicking/srt-streamer-android-app/actions/workflows/build.yml/badge.svg)](https://github.com/Magicking/srt-streamer-android-app/actions/workflows/build.yml)
+
 An Android app that streams the camera and microphone live to a server over
 [SRT](https://github.com/Haivision/srt). Video is H.264 or H.265 (HEVC) and audio is AAC-LC, both
 carried in one MPEG-TS stream.

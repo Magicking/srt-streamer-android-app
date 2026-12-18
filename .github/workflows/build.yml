@@ -1,0 +1,67 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # The Gradle daemon is pinned to JDK 21 (gradle/gradle-daemon-jvm.properties).
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: "platforms;android-37 build-tools;36.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v6.5.0
+
+      # ffmpeg (with libx264 and libx265) lets the TS muxer tests check real streams with
+      # ffprobe; without it those tests are skipped.
+      - name: Install ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+
+      - name: Unit tests
+        run: ./gradlew test --console=plain
+
+      - name: Lint
+        run: ./gradlew :app:lintDebug --console=plain
+
+      - name: Build debug and release APKs
+        run: ./gradlew clean assembleDebug assembleRelease --console=plain
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apks-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: reports-${{ github.sha }}
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          if-no-files-found: ignore
