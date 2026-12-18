@@ -45,7 +45,7 @@ jobs:
         run: ./gradlew :app:lintDebug --console=plain
 
       - name: Build debug and release APKs
-        run: ./gradlew clean assembleDebug assembleRelease --console=plain
+        run: ./gradlew assembleDebug assembleRelease --console=plain
 
       - name: Upload APKs
         uses: actions/upload-artifact@v7.0.2
