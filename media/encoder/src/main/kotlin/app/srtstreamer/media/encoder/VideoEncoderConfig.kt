@@ -2,6 +2,7 @@ package app.srtstreamer.media.encoder
 
 import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.StreamError
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.VideoSettings
 
 /** What the encoder is configured with. [width] and [height] are the encoded picture, upright. */
@@ -11,6 +12,7 @@ data class VideoEncoderConfig(
     val fps: Int,
     val bitrateBps: Int,
     val keyframeIntervalSec: Int,
+    val codec: VideoCodec = VideoCodec.H264,
 ) {
     init {
         require(width > 0 && height > 0) { "size must be positive" }
@@ -28,7 +30,7 @@ data class VideoEncoderConfig(
             settings: VideoSettings,
             width: Int = settings.resolution.width,
             height: Int = settings.resolution.height,
-        ) = VideoEncoderConfig(width, height, settings.fps, settings.bitrateBps, settings.keyframeIntervalSec)
+        ) = VideoEncoderConfig(width, height, settings.fps, settings.bitrateBps, settings.keyframeIntervalSec, settings.codec)
     }
 }
 

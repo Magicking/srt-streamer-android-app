@@ -13,6 +13,7 @@ import app.srtstreamer.core.model.StreamError
 import app.srtstreamer.core.model.StreamEvent
 import app.srtstreamer.core.model.StreamState
 import app.srtstreamer.core.model.StreamStats
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.VideoSettings
 import app.srtstreamer.media.audio.AudioCaptureState
 import app.srtstreamer.media.camera.CameraState
@@ -48,12 +49,15 @@ class DefaultStreamingEngineTest {
         srt = SrtSettings(host = "example.org"),
     )
 
+    private var deviceCodecs = setOf(VideoCodec.H264, VideoCodec.H265)
+
     private fun TestScope.engine(): DefaultStreamingEngine {
         val ports = EnginePorts(
             camera, audio, recorder, service, network, pipelines,
             transportFactory = { transportsCreated++; transport },
             clock = clock,
             elapsedRealtimeMs = { 5_000 },
+            videoCodecs = { deviceCodecs },
         )
         return DefaultStreamingEngine(ports, backgroundScope).also { runCurrent() }
     }
@@ -85,6 +89,25 @@ class DefaultStreamingEngineTest {
         assertTrue(service.starts.isEmpty())
         assertTrue(pipelines.plans.isEmpty())
         assertEquals(0, transportsCreated)
+    }
+
+    @Test
+    fun `H265 without an HEVC encoder fails before anything starts`() = runTest {
+        deviceCodecs = setOf(VideoCodec.H264)
+        val engine = engine()
+        engine.start(settings.copy(video = settings.video.copy(codec = VideoCodec.H265)))
+        runCurrent()
+        assertEquals(StreamState.Error(StreamError.VideoCodecUnsupported(VideoCodec.H265)), engine.state.value)
+        assertTrue(service.starts.isEmpty())
+        assertEquals(0, transportsCreated)
+        assertEquals(setOf(VideoCodec.H264), engine.supportedVideoCodecs())
+    }
+
+    @Test
+    fun `H265 goes live and reaches the pipeline when the device has HEVC`() = runTest {
+        val engine = liveEngine(settings.copy(video = settings.video.copy(codec = VideoCodec.H265)))
+        assertEquals(VideoCodec.H265, pipelines.plans.last().settings.video.codec)
+        assertEquals(setOf(VideoCodec.H264, VideoCodec.H265), engine.supportedVideoCodecs())
     }
 
     @Test

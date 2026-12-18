@@ -1,9 +1,10 @@
 package app.srtstreamer.media.encoder
 
+import app.srtstreamer.core.model.VideoCodec
 import java.nio.ByteBuffer
 
 /**
- * H.264 byte-stream helpers. Nothing here changes the position or limit of a buffer passed in;
+ * H.264 and H.265 byte-stream helpers. Nothing here changes the position or limit of a buffer passed in;
  * buffers are read from their position to their limit.
  */
 object VideoBitstream {
@@ -12,6 +13,22 @@ object VideoBitstream {
     const val NAL_IDR = 5
     const val NAL_SPS = 7
     const val NAL_PPS = 8
+
+    const val HEVC_NAL_VPS = 32
+    const val HEVC_NAL_SPS = 33
+    const val HEVC_NAL_PPS = 34
+
+    /** `nal_unit_type` from the first header byte: 5 bits in H.264, 6 bits after the forbidden bit in H.265. */
+    fun nalType(firstHeaderByte: Int, codec: VideoCodec): Int = when (codec) {
+        VideoCodec.H264 -> firstHeaderByte and 0x1F
+        VideoCodec.H265 -> (firstHeaderByte shr 1) and 0x3F
+    }
+
+    /** Parameter set types that make up the codec config, in the order a decoder wants them. */
+    fun parameterSetTypes(codec: VideoCodec): List<Int> = when (codec) {
+        VideoCodec.H264 -> listOf(NAL_SPS, NAL_PPS)
+        VideoCodec.H265 -> listOf(HEVC_NAL_VPS, HEVC_NAL_SPS, HEVC_NAL_PPS)
+    }
 
     private val START_CODE = byteArrayOf(0, 0, 0, 1)
 
@@ -94,10 +111,10 @@ object VideoBitstream {
      * Each may be Annex B already (the usual case), a bare NAL unit, or, for `csd-0`, a whole
      * `avcC` configuration record. Returns null when there is nothing to build from.
      */
-    fun configToAnnexB(csd0: ByteBuffer?, csd1: ByteBuffer?): ByteBuffer? {
+    fun configToAnnexB(csd0: ByteBuffer?, csd1: ByteBuffer?, codec: VideoCodec = VideoCodec.H264): ByteBuffer? {
         val parts = ArrayList<ByteBuffer>(2)
-        if (csd0 != null && csd0.hasRemaining()) parts += parameterSetsToAnnexB(csd0, allowAvcC = true) ?: return null
-        if (csd1 != null && csd1.hasRemaining()) parts += parameterSetsToAnnexB(csd1, allowAvcC = false) ?: return null
+        if (csd0 != null && csd0.hasRemaining()) parts += parameterSetsToAnnexB(csd0, allowRecord = true, codec) ?: return null
+        if (csd1 != null && csd1.hasRemaining()) parts += parameterSetsToAnnexB(csd1, allowRecord = false, codec) ?: return null
         if (parts.isEmpty()) return null
         val out = ByteBuffer.allocate(parts.sumOf { it.remaining() })
         parts.forEach { out.put(it) }
@@ -105,10 +122,13 @@ object VideoBitstream {
         return out
     }
 
-    private fun parameterSetsToAnnexB(csd: ByteBuffer, allowAvcC: Boolean): ByteBuffer? {
+    private fun parameterSetsToAnnexB(csd: ByteBuffer, allowRecord: Boolean, codec: VideoCodec): ByteBuffer? {
         if (startCodeLength(csd) != 0) return csd.duplicate()
-        if (allowAvcC && csd.remaining() >= 7 && csd.get(csd.position()).toInt() == 1) {
-            return avcConfigurationRecordToAnnexB(csd)
+        if (allowRecord && csd.get(csd.position()).toInt() == 1) {
+            when (codec) {
+                VideoCodec.H264 -> if (csd.remaining() >= 7) return avcConfigurationRecordToAnnexB(csd)
+                VideoCodec.H265 -> if (csd.remaining() >= 23) return hevcConfigurationRecordToAnnexB(csd)
+            }
         }
         val out = ByteBuffer.allocate(START_CODE.size + csd.remaining())
         out.put(START_CODE).put(csd.duplicate())
@@ -145,34 +165,65 @@ object VideoBitstream {
         return out
     }
 
+    /**
+     * Parses an ISO 14496-15 HEVCDecoderConfigurationRecord (`hvcC`): 22 header bytes, then
+     * arrays of VPS, SPS, PPS and SEI units. Null when it is truncated.
+     */
+    fun hevcConfigurationRecordToAnnexB(record: ByteBuffer): ByteBuffer? {
+        val source = record.duplicate()
+        val limit = record.limit()
+        var index = record.position() + 22
+        if (index >= limit) return null
+        val out = ByteBuffer.allocate(record.remaining() * 2)
+        val arrays = record.get(index++).toInt() and 0xFF
+        repeat(arrays) {
+            if (limit - index < 3) return null
+            index++ // array_completeness, reserved, NAL_unit_type
+            val count = readLength(record, index, 2).toInt()
+            index += 2
+            repeat(count) {
+                if (limit - index < 2) return null
+                val length = readLength(record, index, 2).toInt()
+                index += 2
+                if (length == 0 || length > limit - index) return null
+                out.put(START_CODE)
+                source.limit(index + length).position(index)
+                out.put(source)
+                index += length
+            }
+        }
+        out.flip()
+        return out
+    }
+
     /** `nal_unit_type` of every NAL unit in an Annex B buffer, in order. */
-    fun nalUnitTypes(annexB: ByteBuffer): List<Int> {
+    fun nalUnitTypes(annexB: ByteBuffer, codec: VideoCodec = VideoCodec.H264): List<Int> {
         val types = ArrayList<Int>()
-        forEachNalUnit(annexB) { start, _ -> types += annexB.get(start).toInt() and 0x1F }
+        forEachNalUnit(annexB) { start, _ -> types += nalType(annexB.get(start).toInt(), codec) }
         return types
     }
 
     /**
-     * Copies the SPS and PPS units out of an Annex B access unit, for encoders that only send
-     * them in band. Null unless both are present.
+     * Copies the parameter sets (SPS and PPS, plus VPS for H.265) out of an Annex B access unit,
+     * for encoders that only send them in band. Null unless all of them are present.
      */
-    fun extractParameterSets(annexB: ByteBuffer): ByteBuffer? {
+    fun extractParameterSets(annexB: ByteBuffer, codec: VideoCodec = VideoCodec.H264): ByteBuffer? {
+        val wanted = parameterSetTypes(codec)
         var size = 0
-        var sawSps = false
-        var sawPps = false
+        val seen = HashSet<Int>()
         forEachNalUnit(annexB) { start, end ->
-            val type = annexB.get(start).toInt() and 0x1F
-            if (type == NAL_SPS || type == NAL_PPS) {
+            val type = nalType(annexB.get(start).toInt(), codec)
+            if (type in wanted) {
                 size += START_CODE.size + (end - start)
-                if (type == NAL_SPS) sawSps = true else sawPps = true
+                seen += type
             }
         }
-        if (!sawSps || !sawPps) return null
+        if (seen.size != wanted.size) return null
         val out = ByteBuffer.allocate(size)
         val source = annexB.duplicate()
         forEachNalUnit(annexB) { start, end ->
-            val type = annexB.get(start).toInt() and 0x1F
-            if (type == NAL_SPS || type == NAL_PPS) {
+            val type = nalType(annexB.get(start).toInt(), codec)
+            if (type in wanted) {
                 out.put(START_CODE)
                 source.limit(end).position(start)
                 out.put(source)

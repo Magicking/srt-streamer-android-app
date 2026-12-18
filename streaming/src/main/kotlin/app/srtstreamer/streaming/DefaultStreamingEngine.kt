@@ -1,6 +1,7 @@
 package app.srtstreamer.streaming
 
 import android.view.Surface
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.AppSettings
 import app.srtstreamer.core.model.AudioInput
 import app.srtstreamer.core.model.AudioLevel
@@ -136,6 +137,21 @@ internal class DefaultStreamingEngine(
     private var capabilities: Map<LensFacing, LensCapabilities>? = null
 
     @Volatile
+    private var videoCodecs: Set<VideoCodec>? = null
+
+    private fun loadVideoCodecs(): Set<VideoCodec> {
+        videoCodecs?.let { return it }
+        val loaded = try {
+            ports.videoCodecs()
+        } catch (e: RuntimeException) {
+            ports.log("video codec query failed", e)
+            setOf(VideoCodec.H264)
+        }
+        videoCodecs = loaded
+        return loaded
+    }
+
+    @Volatile
     private var displayRotation = 0
 
     @Volatile
@@ -198,6 +214,9 @@ internal class DefaultStreamingEngine(
 
     override suspend fun cameraCapabilities(): Map<LensFacing, LensCapabilities> =
         capabilities ?: scope.async { loadCapabilities() }.await()
+
+    override suspend fun supportedVideoCodecs(): Set<VideoCodec> =
+        videoCodecs ?: scope.async { loadVideoCodecs() }.await()
 
     override fun startPreview(settings: AppSettings) = post {
         previewWanted = true
@@ -293,6 +312,10 @@ internal class DefaultStreamingEngine(
                 return
             }
             facing = lens.facing
+            if (settings.video.codec !in loadVideoCodecs()) {
+                _state.value = StreamState.Error(StreamError.VideoCodecUnsupported(settings.video.codec))
+                return
+            }
             lens.errorFor(settings.video.resolution, settings.video.fps)?.let {
                 _state.value = StreamState.Error(it)
                 return
@@ -388,6 +411,7 @@ internal class DefaultStreamingEngine(
             rotationDegrees = 0,
             sampleRate = audio.sampleRate,
             channelCount = if (audio.channelCount >= 2) 2 else 1,
+            videoCodec = a.plan.settings.video.codec,
         )
         if (ports.recorder.start(config)) a.session.attachRecorder(ports.recorder)
     }

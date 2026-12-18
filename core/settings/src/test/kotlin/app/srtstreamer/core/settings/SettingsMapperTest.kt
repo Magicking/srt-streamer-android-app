@@ -8,6 +8,7 @@ import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
 import app.srtstreamer.core.model.SrtSettings
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.VideoSettings
 import app.srtstreamer.core.settings.SettingsMapper.Keys
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ import org.junit.Test
 
 /** Every field differs from its default, so a field dropped by the mapping shows up. */
 internal val CUSTOM_SETTINGS = AppSettings(
-    video = VideoSettings(Resolution.UHD_4K, fps = 60, bitrateBps = 12_000_000, keyframeIntervalSec = 4),
+    video = VideoSettings(Resolution.UHD_4K, fps = 60, bitrateBps = 12_000_000, keyframeIntervalSec = 4, codec = VideoCodec.H265),
     audio = AudioSettings(
         sampleRate = 44_100,
         channelCount = 1,
@@ -56,7 +57,7 @@ class SettingsMapperTest {
         val a = SettingsMapper.toMap(defaults)
         val b = SettingsMapper.toMap(CUSTOM_SETTINGS)
         assertEquals(a.keys, b.keys)
-        assertEquals(23, a.size)
+        assertEquals(24, a.size)
         for (key in a.keys) assertTrue("fixture leaves $key at its default", a[key] != b[key])
     }
 
@@ -117,7 +118,7 @@ class SettingsMapperTest {
             Keys.SRT_MAX_BANDWIDTH to -1L,
         )
         val result = SettingsMapper.fromMap(map)
-        assertEquals(defaults.video.copy(resolution = CUSTOM_SETTINGS.video.resolution), result.video)
+        assertEquals(defaults.video.copy(resolution = CUSTOM_SETTINGS.video.resolution, codec = CUSTOM_SETTINGS.video.codec), result.video)
         assertEquals(defaults.audio.sampleRate, result.audio.sampleRate)
         assertEquals(defaults.audio.channelCount, result.audio.channelCount)
         assertEquals(defaults.audio.bitrateBps, result.audio.bitrateBps)

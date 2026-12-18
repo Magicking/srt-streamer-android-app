@@ -61,6 +61,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun codecChoiceIsSavedAndDeviceCodecsAreReported() = test {
+        val vm = viewModel()
+        // The fake engine reports the default: H.264 only.
+        assertEquals(setOf(app.srtstreamer.core.model.VideoCodec.H264), vm.ui.videoCodecs)
+        vm.setVideoCodec(app.srtstreamer.core.model.VideoCodec.H265)
+        assertEquals(app.srtstreamer.core.model.VideoCodec.H265, stored.video.codec)
+        assertEquals(app.srtstreamer.core.model.VideoCodec.H265, vm.ui.settings.video.codec)
+    }
+
+    @Test
     fun validTextIsSavedAsItIsTyped() = test {
         val vm = viewModel()
         vm.onTextChange(SettingsField.PORT, "7001")

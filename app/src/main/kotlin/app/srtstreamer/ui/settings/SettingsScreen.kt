@@ -67,6 +67,7 @@ import app.srtstreamer.core.model.OrientationLock
 import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.VideoSettings
 import app.srtstreamer.core.settings.SettingsLimits
 import app.srtstreamer.ui.SettingsField
@@ -80,6 +81,7 @@ import app.srtstreamer.ui.permissions.PermissionController
 import app.srtstreamer.ui.permissions.PermissionStatus
 import app.srtstreamer.ui.problemMessage
 import app.srtstreamer.ui.resolutionLabel
+import app.srtstreamer.ui.videoCodecLabel
 import app.srtstreamer.ui.resolve
 import app.srtstreamer.ui.srtModeHint
 import app.srtstreamer.ui.srtModeLabel
@@ -360,6 +362,22 @@ private fun VideoSection(state: SettingsUiState, actions: SettingsActions) {
     val support = state.modeSupport
     Section(R.string.settings_section_video) {
         SwitchRow(R.string.settings_audio_only, R.string.settings_audio_only_hint, state.settings.audioOnly, actions::setAudioOnly, editable)
+        val codecs = state.videoCodecs
+        Choice(
+            label = R.string.settings_codec,
+            options = VideoCodec.entries,
+            selected = video.codec,
+            optionLabel = { stringResource(videoCodecLabel(it)) },
+            onSelect = actions::setVideoCodec,
+            enabled = editable,
+            optionEnabled = { codecs == null || it in codecs },
+            hint = when {
+                codecs != null && VideoCodec.H265 !in codecs -> stringResource(R.string.settings_codec_no_hevc)
+                video.codec == VideoCodec.H265 -> stringResource(R.string.settings_codec_hevc_hint)
+                else -> stringResource(R.string.settings_codec_hint)
+            },
+            error = stringResource(R.string.settings_codec_no_hevc).takeIf { codecs != null && video.codec !in codecs },
+        )
         val currentSupported = support?.isSupported(video.resolution, video.fps) != false
         val onlyLens = support?.onlyLens(video.resolution, video.fps)
         val modeHint = when {

@@ -11,6 +11,7 @@ import app.srtstreamer.core.model.OrientationLock
 import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.model.VideoCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,7 +28,7 @@ import kotlinx.coroutines.launch
  * Commands: set, start, stop, mute, unmute, record, stoprecord, dump, list, select, add. `set`
  * changes the active profile and takes any of: host,
  * port (int), mode (caller|listener|rendezvous), stream_id, passphrase, keylen (16|24|32),
- * latency (int ms), maxbw (long bps), res (720|1080|2160), fps (int), vbitrate (int bps),
+ * latency (int ms), maxbw (long bps), codec (h264|h265), res (720|1080|2160), fps (int), vbitrate (int bps),
  * keyint (int s), rate (int Hz), channels (int), abitrate (int bps), audio_only, abr, record,
  * ns, aec, agc (booleans), orientation (auto|portrait|landscape).
  *
@@ -131,6 +132,7 @@ class DebugControlReceiver : BroadcastReceiver() {
             video = video.copy(resolution = Resolution.entries.first { it.height == h })
         }
         if (e.containsKey("fps")) video = video.copy(fps = e.getInt("fps"))
+        e.getString("codec")?.let { video = video.copy(codec = VideoCodec.valueOf(it.uppercase())) }
         if (e.containsKey("vbitrate")) video = video.copy(bitrateBps = e.getInt("vbitrate"))
         if (e.containsKey("keyint")) video = video.copy(keyframeIntervalSec = e.getInt("keyint"))
         if (e.containsKey("rate")) audio = audio.copy(sampleRate = e.getInt("rate"))

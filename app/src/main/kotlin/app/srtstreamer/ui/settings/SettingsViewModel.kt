@@ -8,6 +8,7 @@ import app.srtstreamer.core.model.OrientationLock
 import app.srtstreamer.core.model.Resolution
 import app.srtstreamer.core.model.SrtKeyLength
 import app.srtstreamer.core.model.SrtMode
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.settings.ProfileNames
 import app.srtstreamer.core.settings.ProfilesState
 import app.srtstreamer.core.settings.RenameResult
@@ -46,6 +47,8 @@ data class SettingsUiState(
     val isActiveProfile: Boolean,
     /** Null until the cameras have been queried, or when that failed. */
     val modeSupport: ModeSupportTable?,
+    /** Codecs this phone can encode; null until known. */
+    val videoCodecs: Set<VideoCodec>? = null,
     val connectedInputs: Set<AudioInput>,
     val effects: AudioEffectsAvailability,
 ) {
@@ -62,6 +65,7 @@ interface SettingsActions {
     fun onBandwidthUnitChange(unit: BandwidthUnit)
     fun setMode(mode: SrtMode)
     fun setKeyLength(length: SrtKeyLength)
+    fun setVideoCodec(codec: VideoCodec) {}
     fun setResolution(resolution: Resolution)
     fun setFps(fps: Int)
     fun setAdaptiveBitrate(enabled: Boolean)
@@ -107,6 +111,7 @@ class SettingsViewModel(
     private val store: SettingsStore = profiles.settingsFor(profileId)
     private val draft = MutableStateFlow<TextDraft?>(null)
     private val modeSupport = MutableStateFlow<ModeSupportTable?>(null)
+    private val videoCodecs = MutableStateFlow<Set<VideoCodec>?>(null)
     private val writes = Channel<Write>(Channel.UNLIMITED)
 
     /** The last name sent to [ProfileStore.rename] and what it answered. */
@@ -127,9 +132,9 @@ class SettingsViewModel(
         combine(store.settings, profile, ::Pair),
         draft,
         combine(engine.state, lastRename, ::Pair),
-        modeSupport,
+        combine(modeSupport, videoCodecs, ::Pair),
         engine.availableAudioInputs,
-    ) { (settings, profilesState), draft, (streamState, rename), support, inputs ->
+    ) { (settings, profilesState), draft, (streamState, rename), (support, codecs), inputs ->
         val me = profilesState.byId(profileId)
         if (draft == null || me == null) return@combine null
         val evaluation = evaluateDraft(draft, settings)
@@ -143,6 +148,7 @@ class SettingsViewModel(
             streamActive = streamState.isActive,
             isActiveProfile = profilesState.active.id == profileId,
             modeSupport = support,
+            videoCodecs = codecs,
             connectedInputs = inputs,
             effects = engine.audioEffects,
         )
@@ -157,6 +163,15 @@ class SettingsViewModel(
         viewModelScope.launch {
             modeSupport.value = try {
                 ModeSupportTable(withContext(ioDispatcher) { engine.cameraCapabilities() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        viewModelScope.launch {
+            videoCodecs.value = try {
+                withContext(ioDispatcher) { engine.supportedVideoCodecs() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -216,6 +231,8 @@ class SettingsViewModel(
     override fun setMode(mode: SrtMode) = save { it.copy(srt = it.srt.copy(mode = mode)) }
 
     override fun setKeyLength(length: SrtKeyLength) = save { it.copy(srt = it.srt.copy(keyLength = length)) }
+
+    override fun setVideoCodec(codec: VideoCodec) = save { it.copy(video = it.video.copy(codec = codec)) }
 
     override fun setResolution(resolution: Resolution) = save { it.copy(video = it.video.copy(resolution = resolution)) }
 

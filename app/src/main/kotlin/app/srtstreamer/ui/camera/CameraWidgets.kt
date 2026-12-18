@@ -59,12 +59,14 @@ import androidx.compose.ui.unit.sp
 import app.srtstreamer.R
 import app.srtstreamer.core.model.AudioLevel
 import app.srtstreamer.core.model.StreamStats
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.ui.bpsToKbps
 import app.srtstreamer.ui.countdownSeconds
 import app.srtstreamer.ui.formatDuration
 import app.srtstreamer.ui.formatOneDecimal
 import app.srtstreamer.ui.liveDurationMs
 import app.srtstreamer.ui.theme.StreamColors
+import app.srtstreamer.ui.videoCodecLabel
 import kotlin.math.roundToInt
 
 private val PillShape = RoundedCornerShape(50)
@@ -239,7 +241,7 @@ private fun MeterScale(modifier: Modifier) {
 
 /** Plain text on a translucent panel. It has no pointer input, so taps and pinches fall through to the viewfinder. */
 @Composable
-fun StatsOverlay(stats: StreamStats, recording: Boolean, modifier: Modifier = Modifier) {
+fun StatsOverlay(stats: StreamStats, recording: Boolean, modifier: Modifier = Modifier, codec: VideoCodec? = null) {
     Column(
         modifier = modifier
             .widthIn(max = 260.dp)
@@ -248,6 +250,7 @@ fun StatsOverlay(stats: StreamStats, recording: Boolean, modifier: Modifier = Mo
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        if (codec != null) StatRow(R.string.stats_codec, stringResource(videoCodecLabel(codec)))
         StatRow(R.string.stats_video_bitrate, stringResource(R.string.stats_value_video_bitrate, bpsToKbps(stats.videoBitrateBps), bpsToKbps(stats.videoTargetBitrateBps)))
         StatRow(R.string.stats_audio_bitrate, stringResource(R.string.stats_value_kbps, bpsToKbps(stats.audioBitrateBps)))
         StatRow(R.string.stats_fps, formatOneDecimal(stats.fps))

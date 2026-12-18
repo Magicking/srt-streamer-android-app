@@ -7,11 +7,15 @@ enum class Resolution(val width: Int, val height: Int) {
     UHD_4K(3840, 2160),
 }
 
+/** Video compression. H.265 needs an HEVC encoder on the phone and HEVC support at the receiver. */
+enum class VideoCodec { H264, H265 }
+
 data class VideoSettings(
     val resolution: Resolution = Resolution.FHD_1080,
     val fps: Int = 30,
     val bitrateBps: Int = 4_000_000,
     val keyframeIntervalSec: Int = 2,
+    val codec: VideoCodec = VideoCodec.H264,
 ) {
     companion object {
         val FPS_OPTIONS = listOf(24, 30, 60)

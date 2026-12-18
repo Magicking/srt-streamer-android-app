@@ -3,11 +3,13 @@ package app.srtstreamer.media.tsmux
 import app.srtstreamer.core.model.EncodedFrame
 import app.srtstreamer.core.model.FrameSink
 import app.srtstreamer.core.model.TrackType
+import app.srtstreamer.core.model.VideoCodec
 
 /**
  * Which tracks the stream carries and how its clock references are spaced.
  *
- * @param hasVideo carry an H.264 track on [Ts.VIDEO_PID]; it is also the PCR PID.
+ * @param hasVideo carry a video track on [Ts.VIDEO_PID]; it is also the PCR PID.
+ * @param videoCodec H.264 (stream type 0x1B) or H.265 (stream type 0x24).
  * @param hasAudio carry an AAC track on [Ts.AUDIO_PID]; in audio-only mode it is the PCR PID.
  * @param pcrLeadUs how far PTS/DTS run ahead of the PCR. The PCR follows the highest DTS seen on
  *   either track, so this must exceed the worst arrival skew between the audio and video encoders.
@@ -22,6 +24,7 @@ class TsMuxerConfig(
     val pcrLeadUs: Long = 200_000,
     val psiIntervalUs: Long = 80_000,
     val pcrIntervalUs: Long = 40_000,
+    val videoCodec: VideoCodec = VideoCodec.H264,
 ) {
     init {
         require(hasVideo || hasAudio) { "At least one track is required" }
@@ -56,7 +59,9 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
     private var scratch = ByteArray(64 * 1024)
 
     private val patPacket = Psi.patPacket()
-    private val pmtPacket = Psi.pmtPacket(config.hasVideo, config.hasAudio)
+    private val pmtPacket = Psi.pmtPacket(config.hasVideo, config.hasAudio, config.videoCodec)
+    private val hevc = config.videoCodec == VideoCodec.H265
+    private val aud = if (hevc) HEVC_AUD else AUD
     private var patCc = 0
     private var pmtCc = 0
     private var videoCc = 0
@@ -77,8 +82,7 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
     // Result of the last scanVideo() call.
     private var scanHasAud = false
     private var scanAudEnd = 0
-    private var scanHasSps = false
-    private var scanHasPps = false
+    private var scanHasParameterSets = false
     private var scanIsIdr = false
 
     /**
@@ -153,7 +157,7 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
         }
         val cfg = videoConfig
         // Room in front of the frame for everything that may be prepended, so it is copied once.
-        val reserve = MAX_PES_HEADER + AUD.size + (cfg?.size ?: 0)
+        val reserve = MAX_PES_HEADER + aud.size + (cfg?.size ?: 0)
         ensureScratch(reserve + length)
         val buf = scratch
         val pos = data.position()
@@ -173,9 +177,10 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
         }
 
         var hasAud = scanHasAud
-        if (keyFrame && cfg != null && !(scanHasSps && scanHasPps)) {
+        if (keyFrame && cfg != null && !scanHasParameterSets) {
             if (hasAud) {
-                // The delimiter must stay first: drop the encoder's and write ours before SPS/PPS.
+                // The delimiter must stay first: drop the encoder's and write ours before the
+                // parameter sets.
                 start = scanAudEnd
                 hasAud = false
             }
@@ -183,8 +188,8 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
             cfg.copyInto(buf, start)
         }
         if (!hasAud) {
-            start -= AUD.size
-            AUD.copyInto(buf, start)
+            start -= aud.size
+            aud.copyInto(buf, start)
         }
         if (start == end) {
             droppedFrames++
@@ -220,27 +225,36 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
 
     /**
      * Looks at the NAL units in front of the first slice: is the first one an access unit
-     * delimiter, are SPS and PPS present, is the first slice an IDR. Stops at the first slice so
-     * the cost does not grow with the frame size.
+     * delimiter, are all parameter sets present, is the first slice a random access point (IDR
+     * for H.264, IRAP for H.265). Stops at the first slice so the cost does not grow with the
+     * frame size.
      */
     private fun scanVideo(buf: ByteArray, start: Int, end: Int) {
         scanHasAud = false
         scanAudEnd = end
-        scanHasSps = false
-        scanHasPps = false
+        scanHasParameterSets = false
         scanIsIdr = false
+        var paramsSeen = 0
         var sc = findStartCode(buf, start, end)
         var first = true
         while (sc >= 0 && sc + 3 < end) {
-            val type = buf[sc + 3].toInt() and 0x1F
-            if (type in 1..5) {
-                scanIsIdr = type == 5
+            val header = buf[sc + 3].toInt()
+            val type = if (hevc) (header shr 1) and 0x3F else header and 0x1F
+            if (if (hevc) type <= 31 else type in 1..5) {
+                scanIsIdr = if (hevc) type in 16..23 else type == 5
                 return
             }
-            if (type == 7) scanHasSps = true
-            if (type == 8) scanHasPps = true
+            paramsSeen = paramsSeen or when {
+                hevc && type == 32 -> 1
+                hevc && type == 33 -> 2
+                hevc && type == 34 -> 4
+                !hevc && type == 7 -> 2
+                !hevc && type == 8 -> 4
+                else -> 0
+            }
+            scanHasParameterSets = paramsSeen == (if (hevc) 7 else 6)
             val next = findStartCode(buf, sc + 3, end)
-            if (first && type == 9) {
+            if (first && type == (if (hevc) 35 else 9)) {
                 scanHasAud = true
                 scanAudEnd = if (next >= 0) next else end
             }
@@ -442,5 +456,8 @@ class TsMuxer(private val config: TsMuxerConfig, private val sink: TsChunkSink) 
 
         /** Access unit delimiter, primary_pic_type 7 (any slice type). */
         val AUD = byteArrayOf(0, 0, 0, 1, 0x09, 0xF0.toByte())
+
+        /** H.265 access unit delimiter (NAL type 35), pic_type 2 (any slice type). */
+        val HEVC_AUD = byteArrayOf(0, 0, 0, 1, 0x46, 0x01, 0x50)
     }
 }

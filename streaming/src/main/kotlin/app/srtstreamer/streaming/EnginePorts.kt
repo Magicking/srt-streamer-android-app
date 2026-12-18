@@ -1,6 +1,7 @@
 package app.srtstreamer.streaming
 
 import android.view.Surface
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.AppSettings
 import app.srtstreamer.core.model.AudioInput
 import app.srtstreamer.core.model.AudioLevel
@@ -116,6 +117,8 @@ internal class EnginePorts(
     /** `SystemClock.elapsedRealtime()`. */
     val elapsedRealtimeMs: () -> Long,
     val log: (message: String, error: Throwable?) -> Unit = { _, _ -> },
+    /** Codecs the device can encode; enumerates the codec list, so called off main and cached. */
+    val videoCodecs: () -> Set<VideoCodec> = { setOf(VideoCodec.H264) },
 )
 
 /** How the video of one session is laid out. Fixed from start to stop. */

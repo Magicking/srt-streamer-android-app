@@ -13,6 +13,7 @@ import android.view.Surface
 import app.srtstreamer.core.model.EncodedFrame
 import app.srtstreamer.core.model.FrameSink
 import app.srtstreamer.core.model.TrackType
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.sync.PtsNormalizer
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -63,6 +64,10 @@ class VideoEncoder(
 
     // Codec thread only.
     private var lastConfig: ByteBuffer? = null
+
+    // Set by configure, read on the codec thread afterwards.
+    @Volatile
+    private var codecType: VideoCodec = VideoCodec.H264
     private var warnedNoConfig = false
     private var errorReported = false
 
@@ -92,20 +97,21 @@ class VideoEncoder(
     /**
      * Picks an encoder and configures it; blocks for the codec allocation (tens of milliseconds).
      *
-     * @throws VideoEncoderUnsupportedException when no AVC encoder takes the size and rate.
+     * @throws VideoEncoderUnsupportedException when no encoder for the codec takes the size and rate.
      * @throws VideoEncoderException when a capable encoder exists but could not be set up.
      * @throws IllegalStateException when called twice.
      */
     fun configure(config: VideoEncoderConfig) {
         synchronized(lock) {
             check(state == State.IDLE) { "configure() in state $state" }
-            val candidates = candidatesFor(config.width, config.height, config.fps)
+            val candidates = candidatesFor(config.width, config.height, config.fps, config.codec)
             if (candidates.isEmpty()) {
                 throw VideoEncoderUnsupportedException(
                     config.width, config.height, config.fps,
-                    "no AVC encoder supports ${config.width}x${config.height} at ${config.fps} fps",
+                    "no ${config.codec} encoder supports ${config.width}x${config.height} at ${config.fps} fps",
                 )
             }
+            codecType = config.codec
             val codecThread = HandlerThread("VideoEncoder").apply { start() }
             val codecHandler = Handler(codecThread.looper)
             var lastFailure: Exception? = null
@@ -147,7 +153,7 @@ class VideoEncoder(
                 }
             }
             codecThread.quitSafely()
-            val detail = "could not configure an AVC encoder for ${config.width}x${config.height} at ${config.fps} fps: $lastFailure"
+            val detail = "could not configure a ${config.codec} encoder for ${config.width}x${config.height} at ${config.fps} fps: $lastFailure"
             // If only the lenient check let a candidate through, the size is the likely cause.
             throw if (candidates.any { it.strict }) {
                 VideoEncoderException(detail, lastFailure)
@@ -281,7 +287,7 @@ class VideoEncoder(
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
             if (state != State.STARTED) return
             try {
-                val config = VideoBitstream.configToAnnexB(format.getByteBuffer("csd-0"), format.getByteBuffer("csd-1"))
+                val config = VideoBitstream.configToAnnexB(format.getByteBuffer("csd-0"), format.getByteBuffer("csd-1"), codecType)
                 if (config != null) emitConfig(config)
             } catch (e: RuntimeException) {
                 reportError("codec config could not be delivered: $e", e)
@@ -333,7 +339,7 @@ class VideoEncoder(
         val config = when (VideoBitstream.detectFraming(buffer)) {
             VideoBitstream.Framing.ANNEX_B -> buffer
             VideoBitstream.Framing.AVCC -> VideoBitstream.avccToAnnexB(buffer)
-            VideoBitstream.Framing.UNKNOWN -> VideoBitstream.configToAnnexB(buffer, null) ?: return
+            VideoBitstream.Framing.UNKNOWN -> VideoBitstream.configToAnnexB(buffer, null, codecType) ?: return
         }
         emitConfig(config)
     }
@@ -355,7 +361,7 @@ class VideoEncoder(
     }
 
     private fun onMediaBuffer(buffer: ByteBuffer, bufferInfo: MediaCodec.BufferInfo) {
-        // MediaCodec AVC encoders emit Annex B; the conversion is for the odd one that does not.
+        // MediaCodec AVC and HEVC encoders emit Annex B; the conversion is for the odd one that does not.
         val data = when (VideoBitstream.detectFraming(buffer)) {
             VideoBitstream.Framing.ANNEX_B -> buffer
             VideoBitstream.Framing.AVCC -> VideoBitstream.avccToAnnexB(buffer)
@@ -367,7 +373,7 @@ class VideoEncoder(
         val keyFrame = bufferInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         if (lastConfig == null) {
             // No csd in the output format and no config buffer: take the in-band parameter sets.
-            val inBand = if (keyFrame) VideoBitstream.extractParameterSets(data) else null
+            val inBand = if (keyFrame) VideoBitstream.extractParameterSets(data, codecType) else null
             if (inBand != null) {
                 emitConfig(inBand)
             } else if (!warnedNoConfig) {
@@ -405,13 +411,16 @@ class VideoEncoder(
 
     private fun attemptsFor(candidate: Candidate, config: VideoEncoderConfig): List<Attempt> {
         val listed = candidate.capabilities.profileLevels.orEmpty()
-        val profiles = VideoAvcProfiles.preferenceOrder(listed.map { it.profile })
+        val profiles = when (config.codec) {
+            VideoCodec.H264 -> VideoAvcProfiles.preferenceOrder(listed.map { it.profile })
+            VideoCodec.H265 -> VideoHevcProfiles.preferenceOrder(listed.map { it.profile })
+        }
         val cbr = candidate.capabilities.encoderCapabilities
             ?.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR) == true
         val bitrate = config.bitrateBps.coerceIn(candidate.bitrateRange.first, candidate.bitrateRange.last)
 
         fun format(profile: Int, hints: Boolean): MediaFormat =
-            MediaFormat.createVideoFormat(MIME_AVC, config.width, config.height).apply {
+            MediaFormat.createVideoFormat(mimeOf(config.codec), config.width, config.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, config.fps)
@@ -422,8 +431,12 @@ class VideoEncoder(
                 )
                 if (profile != 0) {
                     val maxLevel = listed.filter { it.profile == profile }.maxOfOrNull { it.level } ?: 0
-                    val required = VideoAvcProfiles.requiredLevel(config.width, config.height, config.fps, bitrate, profile)
+                    val required = when (config.codec) {
+                        VideoCodec.H264 -> VideoAvcProfiles.requiredLevel(config.width, config.height, config.fps, bitrate, profile)
+                        VideoCodec.H265 -> VideoHevcProfiles.requiredLevel(config.width, config.height, config.fps, bitrate)
+                    }
                     setInteger(MediaFormat.KEY_PROFILE, profile)
+                    // Capping at the codec's highest level is the same rule for both codecs.
                     setInteger(MediaFormat.KEY_LEVEL, VideoAvcProfiles.levelToRequest(required, maxLevel))
                 }
                 if (hints) {
@@ -445,22 +458,41 @@ class VideoEncoder(
 
     companion object {
         private const val TAG = "VideoEncoder"
-        private const val MIME_AVC = MediaFormat.MIMETYPE_VIDEO_AVC
+        private fun mimeOf(codec: VideoCodec): String = when (codec) {
+            VideoCodec.H264 -> MediaFormat.MIMETYPE_VIDEO_AVC
+            VideoCodec.H265 -> MediaFormat.MIMETYPE_VIDEO_HEVC
+        }
         private const val STOP_TIMEOUT_MS = 3_000L
 
         /**
-         * Whether some AVC encoder on the device takes this size and rate with surface input.
-         * Enumerates the codec list: tens of milliseconds, keep off the main thread.
+         * Whether some encoder for [codec] on the device takes this size and rate with surface
+         * input. Enumerates the codec list: tens of milliseconds, keep off the main thread.
          */
-        fun isSupported(width: Int, height: Int, fps: Int): Boolean = candidatesFor(width, height, fps).isNotEmpty()
+        fun isSupported(width: Int, height: Int, fps: Int, codec: VideoCodec = VideoCodec.H264): Boolean =
+            candidatesFor(width, height, fps, codec).isNotEmpty()
+
+        /**
+         * Codecs this device can encode from a surface at all, whatever the size. H.264 is in the
+         * set on every real device. Enumerates the codec list; keep off the main thread.
+         */
+        fun supportedCodecs(): Set<VideoCodec> = VideoCodec.entries.filterTo(LinkedHashSet()) { codec ->
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                info.isEncoder && info.supportedTypes.any { it.equals(mimeOf(codec), ignoreCase = true) } &&
+                    runCatching {
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface in
+                            info.getCapabilitiesForType(mimeOf(codec)).colorFormats
+                    }.getOrDefault(false)
+            }
+        }
 
         /** Capable encoders, hardware first, in platform order within each group. */
-        private fun candidatesFor(width: Int, height: Int, fps: Int): List<Candidate> {
+        private fun candidatesFor(width: Int, height: Int, fps: Int, codec: VideoCodec): List<Candidate> {
+            val mime = mimeOf(codec)
             val result = ArrayList<Candidate>()
             for (codecInfo in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
                 if (!codecInfo.isEncoder) continue
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && codecInfo.isAlias) continue
-                val type = codecInfo.supportedTypes.firstOrNull { it.equals(MIME_AVC, ignoreCase = true) } ?: continue
+                val type = codecInfo.supportedTypes.firstOrNull { it.equals(mime, ignoreCase = true) } ?: continue
                 val capabilities = try {
                     codecInfo.getCapabilitiesForType(type)
                 } catch (e: IllegalArgumentException) {

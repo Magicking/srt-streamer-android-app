@@ -6,6 +6,7 @@ import android.util.Log
 import app.srtstreamer.core.model.Clock
 import app.srtstreamer.media.audio.AudioCapture
 import app.srtstreamer.media.camera.CameraController
+import app.srtstreamer.media.encoder.VideoEncoder
 import app.srtstreamer.recording.Mp4Recorder
 import app.srtstreamer.transport.srt.SrtTransport
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ internal fun createEngine(context: Context): StreamingEngine {
         clock = clock,
         elapsedRealtimeMs = { SystemClock.elapsedRealtime() },
         log = { message, error -> Log.w("StreamingEngine", message, error) },
+        videoCodecs = { VideoEncoder.supportedCodecs() },
     )
     // Control operations run one at a time on an IO thread: they block for codec setup and
     // teardown and for camera binder calls. The sender and the ticker run on Default.

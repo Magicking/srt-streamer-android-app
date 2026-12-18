@@ -1,5 +1,7 @@
 package app.srtstreamer.recording
 
+import app.srtstreamer.core.model.VideoCodec
+
 /**
  * The seam between the recording pipeline and Android: one output file plus its muxer.
  * All calls come from the single writer thread. Any method may throw; the pipeline then calls
@@ -9,8 +11,11 @@ internal interface RecordingTarget {
     /** Name the user will see, which can differ from the requested one if it had to be made unique. */
     val displayName: String
 
-    /** [sps] and [pps] each carry a 4-byte start code. Returns the muxer track index. */
-    fun addVideoTrack(sps: ByteArray, pps: ByteArray, width: Int, height: Int): Int
+    /**
+     * [csd] is the codec-specific data from [AnnexB.trackCsd]: SPS and PPS for H.264, one
+     * VPS+SPS+PPS buffer for H.265, each unit behind a 4-byte start code. Returns the track index.
+     */
+    fun addVideoTrack(codec: VideoCodec, csd: List<ByteArray>, width: Int, height: Int): Int
 
     /** [audioSpecificConfig] is the raw AAC AudioSpecificConfig. Returns the muxer track index. */
     fun addAudioTrack(audioSpecificConfig: ByteArray, sampleRate: Int, channelCount: Int): Int

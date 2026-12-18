@@ -57,6 +57,46 @@ object VideoAvcProfiles {
         if (maxSupportedLevel in 1 until requiredLevel) maxSupportedLevel else requiredLevel
 }
 
+/**
+ * HEVC profile and level choices: Main profile (8-bit), Main tier. Values are the
+ * `MediaCodecInfo.CodecProfileLevel` constants, repeated so the logic runs in JVM unit tests.
+ */
+object VideoHevcProfiles {
+    const val PROFILE_MAIN = 0x01
+
+    const val LEVEL_3 = 0x40
+    const val LEVEL_3_1 = 0x100
+    const val LEVEL_4 = 0x400
+    const val LEVEL_4_1 = 0x1000
+    const val LEVEL_5 = 0x4000
+    const val LEVEL_5_1 = 0x10000
+    const val LEVEL_5_2 = 0x40000
+
+    private class Limit(val level: Int, val maxLumaPs: Long, val maxLumaSr: Long, val maxKbps: Long)
+
+    // H.265 Table A.8 (MaxLumaPs, MaxLumaSr) and A.9 (Main tier MaxBR).
+    private val LIMITS = listOf(
+        Limit(LEVEL_3, 552_960, 16_588_800, 6_000),
+        Limit(LEVEL_3_1, 983_040, 33_177_600, 10_000),
+        Limit(LEVEL_4, 2_228_224, 66_846_720, 12_000),
+        Limit(LEVEL_4_1, 2_228_224, 133_693_440, 20_000),
+        Limit(LEVEL_5, 8_912_896, 267_386_880, 25_000),
+        Limit(LEVEL_5_1, 8_912_896, 534_773_760, 40_000),
+        Limit(LEVEL_5_2, 8_912_896, 1_069_547_520, 60_000),
+    )
+
+    /** Only Main is used: 8-bit, decodable everywhere HEVC is. */
+    fun preferenceOrder(supported: Collection<Int>): List<Int> = listOf(PROFILE_MAIN).filter { it in supported }
+
+    /** Lowest Main-tier level that fits the stream. Tops out at 5.2. */
+    fun requiredLevel(width: Int, height: Int, fps: Int, bitrateBps: Int): Int {
+        val lumaPs = width.toLong() * height
+        val lumaSr = lumaPs * fps
+        val kbps = bitrateBps / 1000L
+        return LIMITS.firstOrNull { lumaPs <= it.maxLumaPs && lumaSr <= it.maxLumaSr && kbps <= it.maxKbps }?.level ?: LEVEL_5_2
+    }
+}
+
 /** Geometry of the GL pass in [VideoSurfaceRotator]. */
 object VideoRotationMath {
     /**

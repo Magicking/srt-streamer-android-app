@@ -24,6 +24,8 @@ sealed interface StreamError {
     data object WrongPassphrase : StreamError { override val recoverable = false }
     data class InvalidSettings(val problems: List<SettingsProblem>) : StreamError { override val recoverable = false }
     data class UnsupportedResolution(val resolution: Resolution, val fps: Int) : StreamError { override val recoverable = false }
+    /** The phone has no encoder for this codec (an H.265 setting imported from another device). */
+    data class VideoCodecUnsupported(val codec: VideoCodec) : StreamError { override val recoverable = false }
     data object CameraUnavailable : StreamError { override val recoverable = false }
     data object CameraInUse : StreamError { override val recoverable = true }
     data object MicUnavailable : StreamError { override val recoverable = false }

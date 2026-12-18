@@ -20,6 +20,7 @@ import app.srtstreamer.core.model.VideoSettings
  */
 object SettingsMapper {
     object Keys {
+        const val VIDEO_CODEC = "video_codec"
         const val VIDEO_RESOLUTION = "video_resolution"
         const val VIDEO_FPS = "video_fps"
         const val VIDEO_BITRATE = "video_bitrate_bps"
@@ -46,6 +47,7 @@ object SettingsMapper {
     }
 
     fun toMap(settings: AppSettings): Map<String, Any> = linkedMapOf(
+        Keys.VIDEO_CODEC to settings.video.codec.name,
         Keys.VIDEO_RESOLUTION to settings.video.resolution.name,
         Keys.VIDEO_FPS to settings.video.fps,
         Keys.VIDEO_BITRATE to settings.video.bitrateBps,
@@ -75,6 +77,7 @@ object SettingsMapper {
         val d = AppSettings()
         return AppSettings(
             video = VideoSettings(
+                codec = map.enum(Keys.VIDEO_CODEC, d.video.codec),
                 resolution = map.enum(Keys.VIDEO_RESOLUTION, d.video.resolution),
                 fps = map.int(Keys.VIDEO_FPS, d.video.fps) { it in VideoSettings.FPS_OPTIONS },
                 bitrateBps = map.int(Keys.VIDEO_BITRATE, d.video.bitrateBps) { it in SettingsLimits.VIDEO_BITRATE_RANGE },

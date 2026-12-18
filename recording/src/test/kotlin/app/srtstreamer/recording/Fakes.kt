@@ -41,12 +41,14 @@ internal class FakeTarget(override val displayName: String = "SRT_test.mp4") : R
 
     @Volatile var writeGate: java.util.concurrent.CountDownLatch? = null
 
+    var videoCodec: app.srtstreamer.core.model.VideoCodec? = null
     val videoTrack = 0
     val audioTrack = 1
 
-    override fun addVideoTrack(sps: ByteArray, pps: ByteArray, width: Int, height: Int): Int {
+    override fun addVideoTrack(codec: app.srtstreamer.core.model.VideoCodec, csd: List<ByteArray>, width: Int, height: Int): Int {
         calls += "addVideo"
-        videoFormat = listOf(sps.toList(), pps.toList(), width, height)
+        videoCodec = codec
+        videoFormat = csd.map { it.toList() } + listOf(width, height)
         return videoTrack
     }
 

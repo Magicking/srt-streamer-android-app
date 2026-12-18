@@ -287,6 +287,16 @@
     <!-- Leaving settings with invalid input -->
     <string name="unsaved_title">Some changes aren’t saved</string>
     <string name="unsaved_body">These fields contain values that can’t be used, so the previous values are still stored:</string>
+    <!-- Video codec -->
+    <string name="settings_codec">Video codec</string>
+    <string name="codec_h264">H.264</string>
+    <string name="codec_h265">H.265 (HEVC)</string>
+    <string name="settings_codec_hint">H.264 plays everywhere. H.265 gives the same picture with about a third less bitrate.</string>
+    <string name="settings_codec_hevc_hint">The receiver must support HEVC (ffmpeg, OBS, MediaMTX and SRT Live Server do). You can usually lower the bitrate by about a third.</string>
+    <string name="settings_codec_no_hevc">This phone has no H.265 encoder. Use H.264.</string>
+    <string name="stats_codec">Codec</string>
+    <string name="error_video_codec_unsupported">This phone can’t encode %1$s video. Choose H.264 in settings.</string>
+
     <!-- About -->
     <string name="about_title">About and licenses</string>
     <string name="about_version">SRT Streamer %1$s</string>

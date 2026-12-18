@@ -6,6 +6,7 @@ import app.srtstreamer.core.model.AppSettings
 import app.srtstreamer.core.model.AudioInput
 import app.srtstreamer.core.model.AudioLevel
 import app.srtstreamer.core.model.StreamController
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.media.audio.AudioEffectsAvailability
 import app.srtstreamer.media.camera.LensCapabilities
 import app.srtstreamer.media.camera.LensFacing
@@ -39,6 +40,12 @@ interface StreamingEngine : StreamController {
     val audioEffects: AudioEffectsAvailability
 
     val isRecording: StateFlow<Boolean>
+
+    /**
+     * Video codecs this phone can encode. H.264 is always in the set; H.265 only when there is
+     * an HEVC encoder. Enumerates the codec list once, then cached.
+     */
+    suspend fun supportedVideoCodecs(): Set<VideoCodec> = setOf(VideoCodec.H264)
 
     /** Per-lens support for each resolution and frame rate. Does binder calls; call off main. */
     suspend fun cameraCapabilities(): Map<LensFacing, LensCapabilities>

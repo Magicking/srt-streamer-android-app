@@ -1,5 +1,6 @@
 package app.srtstreamer.streaming
 
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.AppSettings
 import app.srtstreamer.core.model.AudioLevel
 import app.srtstreamer.core.model.Clock
@@ -57,12 +58,13 @@ internal class FrameRouter(
     hasVideo: Boolean,
     private val queue: SendQueue,
     private val drift: AvDriftMeter,
+    videoCodec: VideoCodec = VideoCodec.H264,
 ) : FrameSink {
     private class CachedConfig(val track: TrackType, val data: ByteArray, val ptsUs: Long) {
         fun toFrame() = EncodedFrame(track, ByteBuffer.wrap(data), ptsUs, isConfig = true)
     }
 
-    private val muxer = TsMuxer(TsMuxerConfig(hasVideo = hasVideo, hasAudio = true), queue)
+    private val muxer = TsMuxer(TsMuxerConfig(hasVideo = hasVideo, hasAudio = true, videoCodec = videoCodec), queue)
 
     /** Serializes frames so that [SendQueue.beginFrame] and the chunks that follow belong together. */
     private val muxLock = Any()
@@ -174,7 +176,7 @@ internal class StreamSession(
         maxBytes = SendQueue.maxBytesFor(if (hasVideo) settings.video.bitrateBps else 0, settings.audio.bitrateBps),
         onOverflow = { keyFrameRequests.trySend(Unit) },
     )
-    private val router = FrameRouter(hasVideo, queue, drift)
+    private val router = FrameRouter(hasVideo, queue, drift, settings.video.codec)
 
     /** Give this to the encoders. Frames are dropped until the link is up. */
     val frameSink: FrameSink get() = router

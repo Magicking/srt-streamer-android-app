@@ -586,4 +586,55 @@ class TsMuxerTest {
             assertArrayEquals("audio frame $n", d, pes.payload.copyOfRange(7, pes.payload.size))
         }
     }
+
+    // ------------------------------------------------------------ H.265
+
+    private fun hevcNal(type: Int, vararg payload: Int) =
+        byteArrayOf(0, 0, 0, 1, (type shl 1).toByte(), 1) + payload.map { it.toByte() }.toByteArray()
+
+    private fun hevcTypes(b: ByteArray) = splitNals(b).map { (it[startCodeLength(it)].toInt() shr 1) and 0x3F }
+
+    @Test
+    fun `H265 PMT uses stream type 0x24`() {
+        val sink = CollectingSink()
+        val mux = TsMuxer(TsMuxerConfig(videoCodec = app.srtstreamer.core.model.VideoCodec.H265), sink)
+        mux.forcePsi()
+        val packets = sink.packets()
+        assertEquals(listOf(Ts.STREAM_TYPE_H265 to Ts.VIDEO_PID, Ts.STREAM_TYPE_AAC_ADTS to Ts.AUDIO_PID), pmtStreams(section(packets[1])))
+    }
+
+    @Test
+    fun `H265 keyframe gets the HEVC delimiter and the cached VPS, SPS and PPS`() {
+        val sink = CollectingSink()
+        val mux = TsMuxer(TsMuxerConfig(hasAudio = false, videoCodec = app.srtstreamer.core.model.VideoCodec.H265), sink)
+        mux.onFrame(videoConfig(hevcNal(32, 0x0C) + hevcNal(33, 0x01) + hevcNal(34, 0xC1)))
+        mux.onFrame(videoFrame(0, hevcNal(19, 0xAF, 0x80), key = false)) // IRAP found by its NAL type
+        mux.onFrame(videoFrame(33_333, hevcNal(1, 0x80, 0x11)))
+        assertEquals(0, mux.droppedFrames)
+        val pes = parsePes(sink.packets(), Ts.VIDEO_PID)
+        assertEquals(2, pes.size)
+        assertEquals(listOf(35, 32, 33, 34, 19), hevcTypes(pes[0].payload))
+        assertEquals(listOf(35, 1), hevcTypes(pes[1].payload))
+        assertEquals(0x46, pes[0].payload[4].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `H265 frames before the first IRAP are dropped`() {
+        val sink = CollectingSink()
+        val mux = TsMuxer(TsMuxerConfig(hasAudio = false, videoCodec = app.srtstreamer.core.model.VideoCodec.H265), sink)
+        mux.onFrame(videoConfig(hevcNal(32, 0x0C) + hevcNal(33, 0x01) + hevcNal(34, 0xC1)))
+        mux.onFrame(videoFrame(0, hevcNal(1, 0x80)))
+        assertEquals(1, mux.droppedFrames)
+    }
+
+    @Test
+    fun `H265 keyframe that already carries its parameter sets is not given a second copy`() {
+        val sink = CollectingSink()
+        val mux = TsMuxer(TsMuxerConfig(hasAudio = false, videoCodec = app.srtstreamer.core.model.VideoCodec.H265), sink)
+        val params = hevcNal(32, 0x0C) + hevcNal(33, 0x01) + hevcNal(34, 0xC1)
+        mux.onFrame(videoConfig(params))
+        mux.onFrame(videoFrame(0, params + hevcNal(20, 0x80), key = true))
+        val pes = parsePes(sink.packets(), Ts.VIDEO_PID)
+        assertEquals(listOf(35, 32, 33, 34, 20), hevcTypes(pes.single().payload))
+    }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import app.srtstreamer.core.model.EncodedFrame
 import app.srtstreamer.core.model.FrameSink
 import app.srtstreamer.core.model.StreamEvent
+import app.srtstreamer.core.model.VideoCodec
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
@@ -25,6 +26,8 @@ data class RecordingConfig(
     val rotationDegrees: Int = 0,
     val sampleRate: Int = 48_000,
     val channelCount: Int = 2,
+    /** Codec of the video frames; decides the MP4 track type (avc1 or hvc1). */
+    val videoCodec: VideoCodec = VideoCodec.H264,
 ) {
     internal val normalizedRotation: Int
         get() = (((rotationDegrees % 360) + 360) % 360).let { if (it % 90 == 0) it else 0 }

@@ -23,7 +23,7 @@ internal class RecordingPipeline(
     private val target: RecordingTarget,
     private val minFreeBytes: Long = DEFAULT_MIN_FREE_BYTES,
 ) {
-    private var videoConfig: H264Config? = null
+    private var videoConfig: List<ByteArray>? = null
     private var audioConfig: ByteArray? = null
     private var videoTrack = -1
     private var audioTrack = -1
@@ -69,16 +69,16 @@ internal class RecordingPipeline(
     private fun handleVideo(frame: QueuedFrame) {
         if (frame.isConfig) {
             // Track formats are fixed once the muxer has started.
-            if (!started) AnnexB.splitConfig(frame.data)?.let { videoConfig = it }
+            if (!started) AnnexB.trackCsd(frame.data, config.videoCodec)?.let { videoConfig = it }
             return
         }
         if (!started) {
             if (!frame.isKeyFrame) return
             // Fallback for a missing config frame: keyframes may carry SPS/PPS inline.
-            if (videoConfig == null) videoConfig = AnnexB.splitConfig(frame.data)
+            if (videoConfig == null) videoConfig = AnnexB.trackCsd(frame.data, config.videoCodec)
             if (!configsReady()) return
         }
-        val sample = AnnexB.toMuxerSample(frame.data) ?: return
+        val sample = AnnexB.toMuxerSample(frame.data, config.videoCodec) ?: return
         if (!started) startMuxer(frame.ptsUs)
         val ptsUs = guard(frame.ptsUs - baseUs, lastVideoPtsUs)
         target.writeSample(videoTrack, sample, ptsUs, frame.isKeyFrame)
@@ -113,8 +113,7 @@ internal class RecordingPipeline(
     private fun startMuxer(firstPtsUs: Long) {
         ensureFreeSpace()
         if (config.hasVideo) {
-            val c = videoConfig!!
-            videoTrack = target.addVideoTrack(c.sps, c.pps, config.width, config.height)
+            videoTrack = target.addVideoTrack(config.videoCodec, videoConfig!!, config.width, config.height)
         }
         if (config.hasAudio) {
             audioTrack = target.addAudioTrack(audioConfig!!, config.sampleRate, config.channelCount)

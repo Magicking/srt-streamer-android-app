@@ -33,6 +33,7 @@ class MessagesTest {
         StreamError.WrongPassphrase,
         StreamError.InvalidSettings(listOf(SettingsProblem.PORT_OUT_OF_RANGE)),
         StreamError.UnsupportedResolution(Resolution.UHD_4K, 60),
+        StreamError.VideoCodecUnsupported(app.srtstreamer.core.model.VideoCodec.H265),
         StreamError.CameraUnavailable,
         StreamError.CameraInUse,
         StreamError.MicUnavailable,
@@ -51,6 +52,7 @@ class MessagesTest {
         StreamError.WrongPassphrase -> R.string.error_wrong_passphrase
         is StreamError.InvalidSettings -> R.string.error_invalid_settings
         is StreamError.UnsupportedResolution -> R.string.error_unsupported_resolution
+        is StreamError.VideoCodecUnsupported -> R.string.error_video_codec_unsupported
         StreamError.CameraUnavailable -> R.string.error_camera_unavailable
         StreamError.CameraInUse -> R.string.error_camera_in_use
         StreamError.MicUnavailable -> R.string.error_mic_unavailable

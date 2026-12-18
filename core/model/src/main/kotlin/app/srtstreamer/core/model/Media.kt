@@ -11,8 +11,9 @@ enum class TrackType { VIDEO, AUDIO }
  * consumers must not re-base them. [data] is positioned at the first byte and limited at the end;
  * consumers that keep the frame past the call must copy it.
  *
- * Video is H.264 Annex B (start-code prefixed NAL units). Audio is raw AAC-LC access units with no
- * ADTS header. Codec config ([isConfig]) is SPS+PPS in Annex B for video and the
+ * Video is H.264 or H.265 in Annex B (start-code prefixed NAL units), as chosen by
+ * [VideoSettings.codec]. Audio is raw AAC-LC access units with no ADTS header. Codec config
+ * ([isConfig]) is SPS+PPS (H.264) or VPS+SPS+PPS (H.265) in Annex B for video, and the
  * AudioSpecificConfig for audio.
  */
 class EncodedFrame(

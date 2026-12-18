@@ -235,7 +235,7 @@ fun CameraScreenContent(
                     MeterSlot(state, audioLevel, hasMicrophone = permissionPrompt?.missing?.contains(AppPermission.MICROPHONE) != true)
                     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                         if (state.statsVisible) {
-                            StatsOverlay(stats(), state.recording, Modifier.align(Alignment.TopStart))
+                            StatsOverlay(stats(), state.recording, Modifier.align(Alignment.TopStart), codec = state.settings?.video?.codec?.takeIf { !state.audioOnly })
                         }
                         if (permissionPrompt != null) {
                             PermissionPanel(permissionPrompt, callbacks, Modifier.align(Alignment.Center))

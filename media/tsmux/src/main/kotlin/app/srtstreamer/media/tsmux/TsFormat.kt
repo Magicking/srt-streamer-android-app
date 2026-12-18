@@ -1,5 +1,7 @@
 package app.srtstreamer.media.tsmux
 
+import app.srtstreamer.core.model.VideoCodec
+
 import java.nio.ByteBuffer
 
 /** Fixed layout of the transport stream this app produces (single program). */
@@ -19,6 +21,7 @@ object Ts {
     const val PROGRAM_NUMBER = 1
 
     const val STREAM_TYPE_H264 = 0x1B
+    const val STREAM_TYPE_H265 = 0x24
     const val STREAM_TYPE_AAC_ADTS = 0x0F
 
     const val VIDEO_STREAM_ID = 0xE0
@@ -88,7 +91,7 @@ internal object Psi {
         return wrap(Ts.PAT_PID, section)
     }
 
-    fun pmtPacket(hasVideo: Boolean, hasAudio: Boolean): ByteArray {
+    fun pmtPacket(hasVideo: Boolean, hasAudio: Boolean, videoCodec: VideoCodec = VideoCodec.H264): ByteArray {
         val streams = (if (hasVideo) 1 else 0) + (if (hasAudio) 1 else 0)
         val section = ByteArray(16 + 5 * streams)
         section[0] = 0x02 // table_id
@@ -99,7 +102,8 @@ internal object Psi {
         section[10] = 0xF0.toByte() // program_info_length = 0
         section[11] = 0x00
         var p = 12
-        if (hasVideo) p = putStream(section, p, Ts.STREAM_TYPE_H264, Ts.VIDEO_PID)
+        val videoType = if (videoCodec == VideoCodec.H265) Ts.STREAM_TYPE_H265 else Ts.STREAM_TYPE_H264
+        if (hasVideo) p = putStream(section, p, videoType, Ts.VIDEO_PID)
         if (hasAudio) p = putStream(section, p, Ts.STREAM_TYPE_AAC_ADTS, Ts.AUDIO_PID)
         putCrc(section)
         return wrap(Ts.PMT_PID, section)

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaCodec
+import app.srtstreamer.core.model.VideoCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -47,10 +48,10 @@ internal abstract class MuxerTarget(private val muxer: MediaMuxer) : RecordingTa
     private var started = false
     private var hasVideo = false
 
-    override fun addVideoTrack(sps: ByteArray, pps: ByteArray, width: Int, height: Int): Int {
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
-        format.setByteBuffer("csd-0", ByteBuffer.wrap(sps))
-        format.setByteBuffer("csd-1", ByteBuffer.wrap(pps))
+    override fun addVideoTrack(codec: VideoCodec, csd: List<ByteArray>, width: Int, height: Int): Int {
+        val mime = if (codec == VideoCodec.H265) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val format = MediaFormat.createVideoFormat(mime, width, height)
+        csd.forEachIndexed { i, data -> format.setByteBuffer("csd-$i", ByteBuffer.wrap(data)) }
         hasVideo = true
         return muxer.addTrack(format)
     }

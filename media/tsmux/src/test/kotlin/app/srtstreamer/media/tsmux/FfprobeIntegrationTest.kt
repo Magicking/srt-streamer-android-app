@@ -1,5 +1,6 @@
 package app.srtstreamer.media.tsmux
 
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.EncodedFrame
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -60,6 +61,24 @@ class FfprobeIntegrationTest {
         assertEquals(SECONDS.toDouble(), a.double("duration"), 0.1)
         assertEquals(1, probe.programs().size)
         assertEquals("mpegts", probe.format()["format_name"])
+        assertDecodesCleanly(ts)
+    }
+
+    @Test
+    fun hevcAndAudioStreamIsAcceptedByFfprobe() {
+        val video = encodeHevc()
+        val audio = encodeAudio()
+        val ts = mux(video, audio, baseUs = 5_000_000, name = "hevc.ts", codec = VideoCodec.H265)
+
+        val probe = ffprobe(ts)
+        val v = probe.streams().single { it["codec_type"] == "video" }
+        val a = probe.streams().single { it["codec_type"] == "audio" }
+        assertEquals("hevc", v["codec_name"])
+        assertEquals(WIDTH, v.int("width")); assertEquals(HEIGHT, v.int("height"))
+        assertEquals(video.frames.size, v.int("nb_read_packets"))
+        assertEquals(video.frames.size, v.int("nb_read_frames"))
+        checkAudio(a, audio)
+        assertTrue(abs(v.double("start_time") - a.double("start_time")) < 0.03)
         assertDecodesCleanly(ts)
     }
 
@@ -142,6 +161,36 @@ class FfprobeIntegrationTest {
         return VideoEs(sps + pps, frames, keys)
     }
 
+    /** libx265 Annex B, reshaped like MediaCodec HEVC output: VPS+SPS+PPS once, frames without them. */
+    private fun encodeHevc(): VideoEs {
+        val out = File(dir, "video.hevc")
+        val r = run("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=${WIDTH}x$HEIGHT:rate=$FPS",
+            "-t", "$SECONDS", "-c:v", "libx265", "-preset", "ultrafast", "-tune", "zerolatency",
+            "-x265-params", "bframes=0:keyint=$FPS:min-keyint=$FPS:scenecut=0:log-level=error",
+            "-pix_fmt", "yuv420p", "-f", "hevc", out.path)
+        assumeTrue("libx265 encode failed: ${r.stderr}", r.exit == 0 && out.length() > 0)
+
+        fun type(n: ByteArray) = (n[startCodeLength(n)].toInt() shr 1) and 0x3F
+        val units = ArrayList<MutableList<ByteArray>>()
+        var previousWasSlice = false
+        for (n in splitNals(out.readBytes())) {
+            val header = startCodeLength(n)
+            val t = type(n)
+            val slice = t <= 31
+            // first_slice_segment_in_pic_flag is the top bit after the two-byte NAL header.
+            val firstSlice = slice && n[header + 2].toInt() and 0x80 != 0
+            if (units.isEmpty() || (previousWasSlice && (!slice || firstSlice))) units += ArrayList<ByteArray>()
+            units.last() += n
+            previousWasSlice = slice
+        }
+        val config = listOf(32, 33, 34).map { p -> units[0].first { type(it) == p } }.reduce { x, y -> x + y }
+        val frames = units.map { au -> au.filter { type(it) !in listOf(32, 33, 34, 35) }.reduce { x, y -> x + y } }
+        val keys = units.map { au -> au.any { type(it) in 16..23 } }
+        assertEquals(SECONDS * FPS, frames.size)
+        assertEquals(SECONDS, keys.count { it })
+        return VideoEs(config, frames, keys)
+    }
+
     /** ffmpeg AAC-LC as ADTS, stripped back to raw access units plus an AudioSpecificConfig. */
     private fun encodeAudio(): AudioEs {
         val out = File(dir, "audio.aac")
@@ -170,11 +219,17 @@ class FfprobeIntegrationTest {
         return AudioEs(asc!!, frames)
     }
 
-    private fun mux(video: VideoEs?, audio: AudioEs, baseUs: Long, name: String): File {
+    private fun mux(
+        video: VideoEs?,
+        audio: AudioEs,
+        baseUs: Long,
+        name: String,
+        codec: VideoCodec = VideoCodec.H264,
+    ): File {
         val file = File(dir, name)
         file.outputStream().buffered().use { out ->
             var maxChunk = 0
-            val mux = TsMuxer(TsMuxerConfig(hasVideo = video != null, hasAudio = true)) { b, o, l ->
+            val mux = TsMuxer(TsMuxerConfig(hasVideo = video != null, hasAudio = true, videoCodec = codec)) { b, o, l ->
                 assertTrue(l % 188 == 0 && l <= 1316)
                 maxChunk = maxOf(maxChunk, l)
                 out.write(b, o, l)

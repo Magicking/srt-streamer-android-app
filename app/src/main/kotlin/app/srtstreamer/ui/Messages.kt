@@ -13,6 +13,7 @@ import app.srtstreamer.core.model.SrtMode
 import app.srtstreamer.core.model.SrtSettings
 import app.srtstreamer.core.model.StreamError
 import app.srtstreamer.core.model.StreamEvent
+import app.srtstreamer.core.model.VideoCodec
 import app.srtstreamer.core.model.VideoSettings
 import app.srtstreamer.core.settings.SettingsLimits
 import app.srtstreamer.media.camera.LensFacing
@@ -35,6 +36,7 @@ fun errorMessage(error: StreamError): UiText = when (error) {
     }
     is StreamError.UnsupportedResolution ->
         uiText(R.string.error_unsupported_resolution, uiText(resolutionLabel(error.resolution)), error.fps)
+    is StreamError.VideoCodecUnsupported -> uiText(R.string.error_video_codec_unsupported, uiText(videoCodecLabel(error.codec)))
     StreamError.CameraUnavailable -> uiText(R.string.error_camera_unavailable)
     StreamError.CameraInUse -> uiText(R.string.error_camera_in_use)
     StreamError.MicUnavailable -> uiText(R.string.error_mic_unavailable)
@@ -51,6 +53,7 @@ fun errorFix(error: StreamError): ErrorFix = when (error) {
     StreamError.WrongPassphrase,
     is StreamError.InvalidSettings,
     is StreamError.UnsupportedResolution,
+    is StreamError.VideoCodecUnsupported,
     is StreamError.EncoderFailure,
     -> ErrorFix.SETTINGS
     StreamError.PermissionDenied -> ErrorFix.APP_PERMISSIONS
@@ -162,6 +165,12 @@ fun audioInputLabel(input: AudioInput): Int = when (input) {
     AudioInput.BUILT_IN -> R.string.audio_input_built_in
     AudioInput.WIRED_OR_USB -> R.string.audio_input_wired
     AudioInput.BLUETOOTH -> R.string.audio_input_bluetooth
+}
+
+@StringRes
+fun videoCodecLabel(codec: VideoCodec): Int = when (codec) {
+    VideoCodec.H264 -> R.string.codec_h264
+    VideoCodec.H265 -> R.string.codec_h265
 }
 
 @StringRes
