@@ -1,13 +1,16 @@
 # SRT Streamer
 
 An Android app that streams the camera and microphone live to a server over
-[SRT](https://github.com/Haivision/srt). Video is H.264 and audio is AAC-LC, both carried in one
-MPEG-TS stream.
+[SRT](https://github.com/Haivision/srt). Video is H.264 or H.265 (HEVC) and audio is AAC-LC, both
+carried in one MPEG-TS stream.
 
 Features:
 
 - **Camera:** preview with front/back switch, tap-to-focus, pinch zoom and torch; 720p, 1080p and
   4K (where the device supports it) at 24, 30 or 60 fps; video bitrate and keyframe interval.
+- **Video codec:** H.264, or H.265 (HEVC, Main profile) on phones with an HEVC encoder. H.265 needs
+  roughly a third less bitrate for the same picture; the receiver must support HEVC (ffmpeg, OBS,
+  MediaMTX and SRT Live Server do).
 - **Adaptive bitrate:** the video bitrate drops when SRT reports loss, retransmissions, rising RTT
   or a filling send buffer, and climbs back once the link is stable.
 - **Audio:** built-in, wired/USB or Bluetooth mic; 44.1 or 48 kHz, mono or stereo, 64–320 kbps;
@@ -48,7 +51,7 @@ The export format:
 
 ```json
 {"format": "srt-streamer-profiles", "version": 1,
- "profiles": [{"name": "LAN", "settings": {"srt_host": "192.168.1.148", "srt_port": 9000, "video_resolution": "FHD_1080"}}]}
+ "profiles": [{"name": "LAN", "settings": {"srt_host": "192.168.1.148", "srt_port": 9000, "video_codec": "H265", "video_resolution": "FHD_1080"}}]}
 ```
 
 A missing or invalid value falls back to its default, so hand-written files only need the fields
@@ -217,7 +220,7 @@ app  ──▶  streaming  ──▶  media:camera, media:audio, media:encoder, 
 | `core:settings` | Validation and DataStore persistence. |
 | `media:camera` | Camera2 controller: preview and encoder targets, lens switch, focus, zoom, torch, capability query. |
 | `media:audio` | `AudioRecord` capture, input routing (wired, USB, Bluetooth SCO), effects, mute, level meter, interruption handling. |
-| `media:encoder` | `MediaCodec` H.264 (surface input) and AAC encoders, plus a GL stage that rotates camera frames for portrait streams. |
+| `media:encoder` | `MediaCodec` H.264 or H.265 (surface input) and AAC encoders, plus a GL stage that rotates camera frames for portrait streams. |
 | `media:tsmux` | Pure Kotlin MPEG-TS muxer producing 1316-byte SRT payloads. |
 | `transport:srt` | SRT over [srtdroid](https://github.com/ThibaultBee/srtdroid) (libsrt): caller, listener and rendezvous, stats, error mapping, backoff. |
 | `transport:abr` | Adaptive bitrate controller driven by SRT statistics. |
@@ -274,8 +277,9 @@ Device-level behaviour was checked manually and with the debug control hook, on 
 
 - **Plaintext passphrase:** it is stored as plain text in the app's private DataStore, not in the
   Android Keystore.
-- **No H.265 or high-speed camera sessions:** a frame rate that a lens can only reach in
-  high-speed mode is shown as unsupported.
+- **No high-speed camera sessions:** a frame rate that a lens can only reach in high-speed mode is
+  shown as unsupported.
+- **H.265 is 8-bit only:** Main profile, no 10-bit or HDR.
 - **Rotation is fixed per stream:** turning the phone during a stream does not rotate the stream.
 - **Camera taken by another app:** the stream continues with audio only, and video resumes on its
   own when the camera is free. Nothing in the UI says that video is paused.

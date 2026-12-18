@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- H.265 (HEVC) video as a per-server option, on phones with an HEVC encoder. H.264 stays the
+  default, and existing servers and export files keep H.264.
+
 ## 0.1.0 (versionCode 1)
 
 First release.
