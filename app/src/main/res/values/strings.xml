@@ -95,7 +95,7 @@
     <string name="error_wrong_passphrase">Encryption doesn’t match the receiver. Check that the passphrase and the key length are the same on both sides.</string>
     <string name="error_invalid_settings">The settings need fixing before the stream can start. %1$s</string>
     <string name="error_invalid_settings_generic">The settings need fixing before the stream can start. Open settings and correct the marked fields.</string>
-    <string name="error_unsupported_resolution">This camera can’t capture %1$s at %2$d fps. Pick a lower resolution or frame rate in settings.</string>
+    <string name="error_unsupported_resolution">This phone can’t stream %1$s at %2$d fps with this camera and video codec. Pick a lower resolution or frame rate, or the other codec, in settings.</string>
     <string name="error_camera_unavailable">The camera couldn’t be opened. Close other apps that use the camera and try again; restart the phone if it keeps happening.</string>
     <string name="error_camera_in_use">Another app is using the camera. Close it, then try again.</string>
     <string name="error_mic_unavailable">The microphone couldn’t be opened. End any call or voice recording, or pick another audio input in settings, then try again.</string>
