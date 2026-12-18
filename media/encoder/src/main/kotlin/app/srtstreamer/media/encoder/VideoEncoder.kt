@@ -415,6 +415,9 @@ class VideoEncoder(
             VideoCodec.H264 -> VideoAvcProfiles.preferenceOrder(listed.map { it.profile })
             VideoCodec.H265 -> VideoHevcProfiles.preferenceOrder(listed.map { it.profile })
         }
+        // An HEVC encoder that lists profiles but not Main would pick its own (Main 10, say);
+        // skip it rather than send something other than 8-bit Main.
+        if (config.codec == VideoCodec.H265 && listed.isNotEmpty() && profiles.isEmpty()) return emptyList()
         val cbr = candidate.capabilities.encoderCapabilities
             ?.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR) == true
         val bitrate = config.bitrateBps.coerceIn(candidate.bitrateRange.first, candidate.bitrateRange.last)
@@ -430,7 +433,11 @@ class VideoEncoder(
                     if (cbr) MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR else MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR,
                 )
                 if (profile != 0) {
-                    val maxLevel = listed.filter { it.profile == profile }.maxOfOrNull { it.level } ?: 0
+                    val maxLevel = listed
+                        .filter { it.profile == profile }
+                        // HEVC level constants interleave Main and High tier; only Main tier counts.
+                        .filter { config.codec != VideoCodec.H265 || VideoHevcProfiles.isMainTier(it.level) }
+                        .maxOfOrNull { it.level } ?: 0
                     val required = when (config.codec) {
                         VideoCodec.H264 -> VideoAvcProfiles.requiredLevel(config.width, config.height, config.fps, bitrate, profile)
                         VideoCodec.H265 -> VideoHevcProfiles.requiredLevel(config.width, config.height, config.fps, bitrate)

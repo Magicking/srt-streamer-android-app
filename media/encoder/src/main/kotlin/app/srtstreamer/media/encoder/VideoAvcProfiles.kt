@@ -85,6 +85,12 @@ object VideoHevcProfiles {
         Limit(LEVEL_5_2, 8_912_896, 1_069_547_520, 60_000),
     )
 
+    /**
+     * Main-tier level constants sit on even bit positions (Level1 = 0x1, Level2 = 0x4, ...);
+     * High tier takes the odd ones in between.
+     */
+    fun isMainTier(level: Int): Boolean = level != 0 && (level and 0x55555555) == level
+
     /** Only Main is used: 8-bit, decodable everywhere HEVC is. */
     fun preferenceOrder(supported: Collection<Int>): List<Int> = listOf(PROFILE_MAIN).filter { it in supported }
 

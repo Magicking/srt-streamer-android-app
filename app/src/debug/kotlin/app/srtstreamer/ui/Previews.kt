@@ -133,6 +133,7 @@ private fun CameraPermissionPreview() =
     CameraPreview(StreamState.Idle, prompt = PermissionPrompt(setOf(AppPermission.CAMERA, AppPermission.MICROPHONE), blocked = true))
 
 private object NoSettingsActions : SettingsActions {
+    override fun setVideoCodec(codec: app.srtstreamer.core.model.VideoCodec) = Unit
     override fun onTextChange(field: SettingsField, text: String) = Unit
     override fun onBandwidthUnitChange(unit: BandwidthUnit) = Unit
     override fun setMode(mode: SrtMode) = Unit

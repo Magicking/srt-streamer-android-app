@@ -65,7 +65,7 @@ interface SettingsActions {
     fun onBandwidthUnitChange(unit: BandwidthUnit)
     fun setMode(mode: SrtMode)
     fun setKeyLength(length: SrtKeyLength)
-    fun setVideoCodec(codec: VideoCodec) {}
+    fun setVideoCodec(codec: VideoCodec)
     fun setResolution(resolution: Resolution)
     fun setFps(fps: Int)
     fun setAdaptiveBitrate(enabled: Boolean)

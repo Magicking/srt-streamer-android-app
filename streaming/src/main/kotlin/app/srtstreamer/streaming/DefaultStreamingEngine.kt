@@ -141,14 +141,13 @@ internal class DefaultStreamingEngine(
 
     private fun loadVideoCodecs(): Set<VideoCodec> {
         videoCodecs?.let { return it }
-        val loaded = try {
-            ports.videoCodecs()
+        return try {
+            ports.videoCodecs().also { videoCodecs = it }
         } catch (e: RuntimeException) {
+            // Not cached: a passing failure must not hide H.265 for the life of the process.
             ports.log("video codec query failed", e)
             setOf(VideoCodec.H264)
         }
-        videoCodecs = loaded
-        return loaded
     }
 
     @Volatile

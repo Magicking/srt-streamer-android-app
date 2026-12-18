@@ -67,4 +67,12 @@ class VideoHevcTest {
         val s = app.srtstreamer.core.model.VideoSettings(codec = VideoCodec.H265)
         assertEquals(VideoCodec.H265, VideoEncoderConfig.from(s).codec)
     }
+
+    @Test
+    fun `only Main tier level constants count`() {
+        assertEquals(true, VideoHevcProfiles.isMainTier(VideoHevcProfiles.LEVEL_4_1))
+        assertEquals(true, VideoHevcProfiles.isMainTier(VideoHevcProfiles.LEVEL_5_2))
+        assertEquals(false, VideoHevcProfiles.isMainTier(0x800)) // HEVCHighTierLevel4
+        assertEquals(false, VideoHevcProfiles.isMainTier(0))
+    }
 }
